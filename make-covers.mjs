@@ -4,7 +4,7 @@ import { mkdirSync } from 'node:fs';
 const { chromium } = createRequire(new URL('../orbit/package.json', import.meta.url))('playwright-core');
 mkdirSync('covers', { recursive: true });
 const b = await chromium.launch({ channel: 'msedge' });
-for (const [name, w, h] of [['landscape', 1920, 1080], ['portrait', 800, 1200], ['square', 800, 800]]) {
+for (const [name, w, h] of [['landscape', 1920, 1080], ['portrait', 800, 1200], ['playgama-portrait', 1080, 1920], ['square', 800, 800]]) {
   const p = await b.newPage({ viewport: { width: w, height: h } });
   await p.goto(new URL('./index.html', import.meta.url).href); await p.waitForTimeout(200);
   await p.evaluate(() => {

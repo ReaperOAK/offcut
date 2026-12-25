@@ -773,14 +773,14 @@ const paperI = () => (sim.stage - 1 + (sim.phase === 'pick' ? 1 : 0)) % 6;
 
 function begin(from) {
   if (daily && save.day !== dayKey()) { save.streak = streakNow() + 1; save.day = dayKey(); save.dayBest = 0; }
-  // New players: ink waits until the first catch, then stays slower for three runs.
-  sim = createSim({ W, H, pool: pool(), seed: daily ? Date.parse(dayKey()) / 864e5 : (Math.random() * 2 ** 32) >>> 0, twist: daily ? twistOf() : save.runs < 3 ? { ink: 0.8 } : undefined, ...(from ? { x: from.x, y: from.y } : {}), lesson: !daily && !save.learned && save.best < 300 });
+  // New players: ink waits until the first catch. Until they score well, less and slower ink, and spare lives.
+  sim = createSim({ W, H, pool: pool(), seed: daily ? Date.parse(dayKey()) / 864e5 : (Math.random() * 2 ** 32) >>> 0, twist: daily ? twistOf() : save.best < 500 ? { ink: 0.7, spawn: 0.65, mods: { tape: 2 } } : save.best < 3000 ? { ink: 0.85, spawn: 0.8, mods: { tape: 1 } } : undefined, ...(from ? { x: from.x, y: from.y } : {}), lesson: !daily && !save.learned && save.best < 300 });
   run = { cut: 0, stage: 1, star: 0, chain: 1, graze: 0, staple: 0, angry: 0, score: 0, rock: 0, boss: 0, fall: 0 }; goalPulse = 2.5;
   if (from) sim.p.a = from.a;
   state = 'play'; paused = false; shown = 0; bestSeen = false; startBest = daily ? save.dayBest : save.best;
   holes = from ? holes : []; sheet = null; bits = []; pops = []; blots = []; falls = []; card = null;
   shake = stop = slow = flash = punch = deadT = hush = 0; resumeT = 1; snipAt = 0; near = null;
-  save.runs++; if (save.runs <= 2) sim.mods.tape = 1; // nobody dies to their first mistake
+  save.runs++;
   store(); SFX.go(); ui(); host?.playing(true);
   if (daily) { pop(twistOf().name, W / 2, H * 0.24, 28, { fill: RED, life: 2.2 }); pop(twistOf().does, W / 2, H * 0.24 + 32, 12, { life: 2.2 }); }
 }
