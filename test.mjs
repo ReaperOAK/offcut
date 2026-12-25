@@ -37,6 +37,14 @@ const circle = (s, x, y, R, done) => { for (let i = 0; i < 1500 && !done(); i++)
   assert.equal(s.revive(), false); die(); assert.equal(s.revive(), true); assert.equal(s.phase, 'play');
   assert(s.enemies.every((e) => Math.hypot(e.x - s.p.x, e.y - s.p.y) >= 220)); const t = s.t; die(); assert(s.t > t + 1.9); assert.equal(s.revive(), false);
 }
+// the first lesson: ink waits and cannot hurt; the first catch starts the real game
+{
+  const s = createSim({ W: 460, H: 1000, lesson: true }); for (let i = 0; i < 3600; i++) s.step(DT, 0, 0);
+  assert.equal(s.phase, 'play'); assert.equal(s.enemies.length, 3);
+  const e = s.enemies[0]; for (let i = 0; i < 300; i++) s.step(DT, Math.sign(e.x - s.p.x), Math.sign(e.y - s.p.y)); assert.equal(s.phase, 'play', 'touching ink is safe'); assert(s.events.some((q) => q.type === 'bump'));
+  const cx = s.enemies.reduce((a, q) => a + q.x / 3, 0), cy = s.enemies.reduce((a, q) => a + q.y / 3, 0); assert(circle(s, cx, cy, 60, () => s.bestCut > 0)); assert.equal(s.lesson, false);
+  s.invuln = 0; while (s.phase !== 'dead' && s.t < 90) s.step(DT, 0, 0); assert.equal(s.phase, 'dead', 'then it is a real game');
+}
 // same seed deals the same first hand of upgrades however you play; locked ones never appear
 {
   const hand = (seed, x, pool) => { const s = createSim({ W: 900, H: 510, seed, x, pool }); for (let i = 0; i < x; i++) s.step(DT, 0, 0); s.got = 99; s.step(DT, 0, 0); assert.equal(s.phase, 'pick'); return s.stickers.map((k) => k.id).join(); };
@@ -66,6 +74,11 @@ const until = (p, f, t = 25000) => p.waitForFunction(`(()=>{const o=window.__off
   const [kx, ky, sc] = await get(p, '[s.stickers[0].x*o.scale,s.stickers[0].y*o.scale,o.scale]');
   for (let i = 0; i < 110 && (await get(p, 'o.state')) === 'title'; i++) { const a = -Math.PI / 2 + i * 0.11; await p.mouse.move(kx + Math.cos(a) * 75 * sc, ky + Math.sin(a) * 75 * sc); await p.waitForTimeout(25); }
   assert.equal(await get(p, 'o.state'), 'play', 'looping the sticker starts the game');
+  // the lesson waits as long as it takes, then ends with the first catch
+  await until(p, 's.lesson&&s.enemies.length===3&&s.enemies.every(e=>e.born<=0)'); await p.waitForTimeout(9000); assert.equal(await get(p, 'o.state'), 'play', 'nobody dies before their first cut');
+  const [lx, ly] = await get(p, '[s.enemies.reduce((a,e)=>a+e.x/3,0)*o.scale,s.enemies.reduce((a,e)=>a+e.y/3,0)*o.scale]'), from = await get(p, `Math.atan2(s.p.y*o.scale-${ly},s.p.x*o.scale-${lx})`);
+  for (let i = 0; i < 200 && (await get(p, 's.lesson')); i++) { const a = from + i * 0.11; await p.mouse.move(lx + Math.cos(a) * 75 * sc, ly + Math.sin(a) * 75 * sc); await p.waitForTimeout(25); }
+  assert.equal(await get(p, 's.bestCut'), 3); assert.equal(await p.evaluate(() => save.learned), true);
   assert.equal(await get(p, 'o.audio.ctx.state'), 'running');
   await p.evaluate(() => { const o = window.__offcut.audio, a = (window.__an = o.ctx.createAnalyser()); a.fftSize = 2048; o.master.connect(a); });
   const rms = () => p.evaluate(async () => { let m = 0; const d = new Float32Array(2048); for (let i = 0; i < 40; i++) { window.__an.getFloatTimeDomainData(d); m = Math.max(m, Math.sqrt(d.reduce((s, x) => s + x * x, 0) / 2048)); await new Promise((r) => setTimeout(r, 25)); } return m; });
@@ -96,7 +109,7 @@ const until = (p, f, t = 25000) => p.waitForFunction(`(()=>{const o=window.__off
   // worst case: 64 enemies, long line, 4x slower CPU
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
   const ms = await p.evaluate(async () => {
-    const o = window.__offcut, s = o.sim; s.invuln = 1e9; s.mods.long = 5; s.mods.glue = 2; s.quota = 200; s.stage = 9;
+    const o = window.__offcut, s = o.sim; s.lesson = false; s.invuln = 1e9; s.mods.long = 5; s.mods.glue = 2; s.quota = 200; s.stage = 9;
     for (let i = 0; i < 64; i++) s.enemies.push({ k: ['blot', 'staple', 'big'][i % 3], x: 30 + (i % 8) * 50, y: 150 + (i >> 3) * 90, px: 0, py: 0, vx: 0, vy: 0, age: 1, born: 0, st: 0, stT: 1, a: 0, graze: 9, id: i });
     const f = []; let l = performance.now(); for (let i = 0; i < 90; i++) { await new Promise(requestAnimationFrame); const n = performance.now(); f.push(n - l); l = n; } return f.sort((a, b) => a - b);
   });
@@ -123,7 +136,7 @@ const until = (p, f, t = 25000) => p.waitForFunction(`(()=>{const o=window.__off
 // portal host: saves go to it, ads sit between runs, one revive per run
 {
   const c = await browser.newContext({ viewport: { width: 1280, height: 720 } }), p = await c.newPage(); p.on('pageerror', (e) => errors.push(e.message));
-  await p.addInitScript(() => { window.log = []; window.offcutHost = { start: async (h) => { window.hooks = h; return { best: 50, runs: 9 }; }, save: (d) => { window.kept = d; }, ready: () => log.push('ready'), playing: (on) => log.push(on), between: async () => { log.push('ad'); await new Promise((r) => setTimeout(r, 100)); }, canReward: () => true, reward: async () => window.earned }; });
+  await p.addInitScript(() => { window.log = []; window.offcutHost = { start: async (h) => { window.hooks = h; return { best: 50, runs: 9, learned: true }; }, save: (d) => { window.kept = d; }, ready: () => log.push('ready'), playing: (on) => log.push(on), between: async () => { log.push('ad'); await new Promise((r) => setTimeout(r, 100)); }, canReward: () => true, reward: async () => window.earned }; });
   await p.goto(url); await p.waitForTimeout(300); await p.keyboard.press('Space');
   const die = () => until(p, "o.state==='dead'&&o.deadT>.25", 90000);
   await p.evaluate(() => { __offcut.sim.stage = 3; window.earned = false; }); await die(); assert(await p.isVisible('#revive'));
@@ -149,7 +162,7 @@ const until = (p, f, t = 25000) => p.waitForFunction(`(()=>{const o=window.__off
   const { serve } = await import('./leaderboard/dev.mjs'), srv = await serve();
   const plain = await open({ viewport: { width: 1280, height: 720 } }); if (!(await plain.evaluate(() => BOARD_URL))) assert(!(await plain.isVisible('#rank')));
   const c = await browser.newContext({ viewport: { width: 1280, height: 720 } }), p = await c.newPage(); p.on('pageerror', (e) => errors.push(e.message));
-  await p.addInitScript((u) => { window.offcutBoard = u; localStorage['offcut.v1'] ??= JSON.stringify({ best: 10, runs: 5 }); }, srv.url); await p.goto(url); await p.waitForTimeout(200);
+  await p.addInitScript((u) => { window.offcutBoard = u; localStorage['offcut.v1'] ??= JSON.stringify({ best: 10, runs: 5, learned: true }); }, srv.url); await p.goto(url); await p.waitForTimeout(200);
   await p.keyboard.press('Space'); await p.evaluate(() => { __offcut.sim.score = 640; }); await until(p, "o.state==='dead'&&o.deadT>.3", 90000);
   await p.waitForFunction(() => /Rank 1/.test(document.getElementById('say').textContent)); await p.click('#rank'); await p.waitForSelector('#rows li'); assert(/NEW/.test(await p.innerText('#rows')));
   await p.click('#sign', { clickCount: 3 }); await p.keyboard.type('oak1'); await p.keyboard.press('Enter'); await p.waitForFunction(() => /OAK/.test(document.getElementById('rows').innerText));

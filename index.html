@@ -161,11 +161,11 @@ function inPoly(p, poly, margin) {
   return inside || near;
 }
 
-function createSim({ W, H, seed = 1, title = false, x, y, pool = Object.keys(UPGRADES), twist = {} }) {
+function createSim({ W, H, seed = 1, title = false, x, y, pool = Object.keys(UPGRADES), twist = {}, lesson = false }) {
   const rand = makeRng(seed), deal = makeRng(seed ^ 0x5bd1e995); // upgrades have their own dice: a daily deals everyone the same hand
   const s = {
     W, H, phase: title ? 'title' : 'play', t: 0, stageT: 0, stage: 1, got: 0, quota: 8,
-    score: 0, chain: 1, chainT: 0, bestCut: 0, bestChain: 1, invuln: 0, cold: 0, killer: null, revived: false,
+    score: 0, chain: 1, chainT: 0, bestCut: 0, bestChain: 1, invuln: 0, cold: 0, killer: null, revived: false, lesson, // lesson: ink sits still and cannot hurt until the first catch
     p: { x: x ?? W / 2, y: y ?? H / 2, px: 0, py: 0, vx: 0, vy: 0, a: -Math.PI / 2, dist: 0 },
     trail: [], enemies: [], stickers: [], shots: [], holes: [], events: [],
     mods: { ...Object.fromEntries(Object.keys(UPGRADES).map((id) => [id, 0])), ...twist.mods },
@@ -207,7 +207,12 @@ function createSim({ W, H, seed = 1, title = false, x, y, pool = Object.keys(UPG
     e.vx = Math.cos(a) * v; e.vy = Math.sin(a) * v; e.a = a;
     emit('rock', { x: ex, y: ey });
   }
+  function teach() { // one easy cluster, a loop's width away from the scissors
+    let x = s.W / 2, y = s.H / 2; if (Math.hypot(x - p.x, y - p.y) < 130) y = clamp(p.y + (p.y < s.H * 0.45 ? 150 : -150), 110, s.H - 110);
+    for (let i = 0; i < 3; i++) add('blot', x + Math.cos(i * TAU / 3) * 18, y + Math.sin(i * TAU / 3) * 18, 0.4 + i * 0.05);
+  }
   function spawner(dt) {
+    if (s.lesson) { if (!s.enemies.length) teach(); return; }
     const alive = s.enemies.length, cap = Math.min(64, 8 + 6 * s.stage);
     spawnT -= dt; spillT -= dt; rockT -= dt; starT -= dt;
     if (!alive) { spawnT = Math.min(spawnT, 0.2); }
@@ -286,6 +291,7 @@ function createSim({ W, H, seed = 1, title = false, x, y, pool = Object.keys(UPG
     const count = hit.length;
     let value = 0, pts = 0, open = null;
     if (count) {
+      if (s.lesson) { s.lesson = false; calm = 0.8; spillT = 0; } // straight into another cluster, now that they know how
       for (const e of hit) value += KIND[e.k].v * (e.angry ? 2 : 1);
       bumpChain(count >= 2);
       pts = 10 * value * value * s.chain;
@@ -370,6 +376,7 @@ function createSim({ W, H, seed = 1, title = false, x, y, pool = Object.keys(UPG
       if (e.born <= 0) emit('plop', { x: e.x, y: e.y, k: e.k });
       return;
     }
+    if (s.lesson) { e.age = Math.min(3, e.age + dt); e.vx = e.vy = 0; return; }
     e.age += dt; e.graze -= dt;
     const dx = p.x - e.x, dy = p.y - e.y, d = Math.hypot(dx, dy) || 1;
     if (e.k === 'rock') {
@@ -474,6 +481,7 @@ function createSim({ W, H, seed = 1, title = false, x, y, pool = Object.keys(UPG
       if (e.born > 0) continue;
       const d = Math.hypot(e.x - p.x, e.y - p.y) - KIND[e.k].hit - HURT;
       if (d <= 0) {
+        if (s.lesson) { if (grazeCd <= 0) { grazeCd = 1.2; emit('bump', { x: e.x, y: e.y }); } continue; }
         if (s.invuln > 0) continue;
         if (s.mods.tape > 0) {
           s.mods.tape--; s.invuln = 1.4;
@@ -484,7 +492,7 @@ function createSim({ W, H, seed = 1, title = false, x, y, pool = Object.keys(UPG
         }
         return;
       }
-      if (d < 13 && e.graze <= 0 && grazeCd <= 0 && s.invuln <= 0) {
+      if (d < 13 && !s.lesson && e.graze <= 0 && grazeCd <= 0 && s.invuln <= 0) {
         e.graze = 1.5; grazeCd = 0.18;
         s.score += 5 * s.chain;
         if (s.chain > 1) s.chainT = Math.min(s.chainMax(), s.chainT + 0.6);
@@ -765,7 +773,8 @@ const paperI = () => (sim.stage - 1 + (sim.phase === 'pick' ? 1 : 0)) % 6;
 
 function begin(from) {
   if (daily && save.day !== dayKey()) { save.streak = streakNow() + 1; save.day = dayKey(); save.dayBest = 0; }
-  sim = createSim({ W, H, pool: pool(), seed: daily ? Date.parse(dayKey()) / 864e5 : (Math.random() * 2 ** 32) >>> 0, twist: daily ? twistOf() : undefined, ...(from ? { x: from.x, y: from.y } : {}) });
+  // New players: ink waits until the first catch, then stays slower for three runs.
+  sim = createSim({ W, H, pool: pool(), seed: daily ? Date.parse(dayKey()) / 864e5 : (Math.random() * 2 ** 32) >>> 0, twist: daily ? twistOf() : save.runs < 3 ? { ink: 0.8 } : undefined, ...(from ? { x: from.x, y: from.y } : {}), lesson: !daily && !save.learned && save.best < 300 });
   run = { cut: 0, stage: 1, star: 0, chain: 1, graze: 0, staple: 0, angry: 0, score: 0, rock: 0, boss: 0, fall: 0 }; goalPulse = 2.5;
   if (from) sim.p.a = from.a;
   state = 'play'; paused = false; shown = 0; bestSeen = false; startBest = daily ? save.dayBest : save.best;
@@ -835,7 +844,7 @@ function handle(e) {
       const n = e.count, i = paperI();
       holes.push({ poly: e.poly, items: e.items.map((o) => ({ ...o })), stickers: e.stickers, cx: e.cx, cy: e.cy, t: 0, heal: 0, open: e.open, c: i, spin: (Math.random() - 0.5) * 1.3 });
       if (holes.length > 8) holes.shift();
-      if (!n) { if (!e.stickers.length) SFX.empty(); break; }
+      if (!n) { if (!e.stickers.length) SFX.empty(); break; } save.learned = true;
       for (const o of e.items) { if (o.k in run && o.k !== 'boss') run[o.k]++; if (o.angry) run.angry++; }
       SFX.cut(n, e.chain);
       stop = Math.min(0.06, 0.022 + n * 0.006); kick(0.16 + n * 0.05, p.vx, p.vy); punch = 1;
@@ -860,7 +869,8 @@ function handle(e) {
       run.fall++; SFX.fall(); falls.push({ e: { ...e.e }, t: 0, spin: (Math.random() - 0.5) * 7 }); kick(0.06);
       pop('+' + e.pts, e.x, e.y - 18, 13, { fill: COBALT, life: 0.7 }); burst(e.x, e.y, 4, [INK, WHITE], 90, 3); break;
     case 'star': run.star++; SFX.star(); burst(e.x, e.y, 24, [GOLD, WHITE], 200); pop('+' + e.pts, e.x, e.y - 20, 22, { fill: '#a86500' }); kick(0.2); break;
-    case 'graze': run.graze++; SFX.graze(); pop('CLOSE +' + e.pts, e.x, e.y - 26, 11, { fill: COBALT, life: 0.55 }); burst(e.x, e.y, 5, [WHITE, COBALT], 130, 3); break;
+    case 'bump': SFX.graze(); pop('GO AROUND', e.x, e.y - 30, 15, { fill: RED, life: 1 }); break;
+      case 'graze': run.graze++; SFX.graze(); pop('CLOSE +' + e.pts, e.x, e.y - 26, 11, { fill: COBALT, life: 0.55 }); burst(e.x, e.y, 5, [WHITE, COBALT], 130, 3); break;
     case 'snap': SFX.snap(); burst(e.x, e.y, 8, [WHITE, '#77727f'], 130, 4); pop('SNAP', e.x, e.y - 24, 13, { fill: '#5c5866' }); break;
     case 'plop': SFX.plop(); if (e.k !== 'rock') { blots.push({ x: e.x, y: e.y, t: 0 }); burst(e.x, e.y, 4, [INK], 70, 3); } break;
     case 'angry': SFX.angry(); break;
@@ -1071,6 +1081,10 @@ function hud() {
   }
   if (paused) { g.fillStyle = 'rgba(255,255,255,.55)'; g.fillRect(0, 0, W, H); text('PAUSED', W / 2, H / 2 - 16, 44, { out: 0.7, tilt: 0.04 }); text(ptr.mouse ? 'CLICK TO CUT ON' : 'TAP TO CUT ON', W / 2, H / 2 + 34, 13); }
 }
+function ghost(x, y, r) { // shows the verb: scissors going round
+  const a = vt * 2.1;
+  g.globalAlpha = 0.45; scissors(x + Math.cos(a) * r, y + Math.sin(a) * r, a + Math.PI / 2, 0.2 + 0.2 * Math.abs(Math.sin(vt * 12)), 0, 0.9); g.globalAlpha = 1;
+}
 function title() {
   const size = Math.min(84, W / 6.7, H / 6.6), y = H * 0.17;
   text('OFFCUT', W / 2, y, size, { out: 0.85, bold: 1.6, tilt: 0.06, shade: 0.8, fill: INK });
@@ -1083,8 +1097,7 @@ function title() {
     text(ptr.mouse ? 'CLICK' : 'TAP', W / 2, H * 0.6 + 2, 30 * s, { out: 0.9, fill: RED });
   } else if (k) {
     guide(k.x, k.y, 62);
-    const demoA = vt * 2.1; // ghost scissors show the verb until the player moves
-    if (!sim.trail.length || sim.p.dist < 40) { g.globalAlpha = 0.45; scissors(k.x + Math.cos(demoA) * 62, k.y + Math.sin(demoA) * 62, demoA + Math.PI / 2, 0.2 + 0.2 * Math.abs(Math.sin(vt * 12)), 0, 0.9); g.globalAlpha = 1; }
+    if (!sim.trail.length || sim.p.dist < 40) ghost(k.x, k.y, 62);
     text('CUT IT OUT', k.x, k.y + 92, 15, { out: 0.8 });
   }
 }
@@ -1140,8 +1153,8 @@ function draw() {
   if (state === 'title') title();
   trail();
   for (const q of sim.stickers) if (!(state === 'title' && !awake)) badge(q, q.x, q.y);
-  const first = state === 'play' && save.runs <= 2 && !sim.bestCut && sim.t < 14 && sim.enemies.filter((e) => e.born <= 0.2);
-  if (first && first.length) { const cx = first.reduce((a, e) => a + e.x, 0) / first.length, cy = first.reduce((a, e) => a + e.y, 0) / first.length; if (first.every((e) => Math.hypot(e.x - cx, e.y - cy) < 60)) guide(cx, cy, 64); }
+  const first = state === 'play' && (sim.lesson || (save.runs <= 3 && !(sim.bestCut > 1) && sim.t < 14)) && sim.enemies.filter((e) => e.born <= 0.2);
+  if (first && first.length) { const cx = first.reduce((a, e) => a + e.x, 0) / first.length, cy = first.reduce((a, e) => a + e.y, 0) / first.length; if (first.every((e) => Math.hypot(e.x - cx, e.y - cy) < 60)) { guide(cx, cy, 64); if (sim.lesson) { ghost(cx, cy, 64); text(!ptr.mouse && !usingKeys && sim.p.dist < 60 ? 'HOLD AND DRAG' : 'LOOP AROUND THEM', cx, cy + (cy > H - 130 ? -96 : 96), 15, { out: 0.8 }); } } }
   for (const e of [...sim.enemies].sort((a, b) => (b.born > 0) - (a.born > 0) || a.y - b.y)) enemy(e, e.px + (e.x - e.px) * alpha, e.py + (e.y - e.py) * alpha);
   for (const b of sim.shots) { g.save(); g.translate(b.x, b.y); g.rotate(vt * 20); g.fillStyle = [RED, GOLD, COBALT][(b.t * 30) % 3 | 0]; g.fillRect(-5, -3, 10, 6); g.restore(); }
   const p = lerpP();
