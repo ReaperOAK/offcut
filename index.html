@@ -32,18 +32,55 @@ svg{width:22px;height:22px;fill:none;stroke:#171420;stroke-width:2.6;stroke-line
 #daily{position:fixed;left:calc(12px + env(safe-area-inset-left));top:18px;width:156px;height:56px;background:none}
 #revive{position:fixed;left:50%;top:18px;transform:translateX(-50%);display:flex;align-items:center;gap:8px;height:48px;padding:0 18px;border-radius:24px;background:#0f8a5f;color:#fff;font:700 15px system-ui,sans-serif;white-space:nowrap;box-shadow:0 3px 0 #17142038}
 #revive svg{stroke:#fff;fill:#fff}
+dialog{margin:auto;width:min(360px,92vw);max-height:94vh;overflow:auto;border:0;border-radius:12px;padding:16px;background:#fffdf6;color:#171420;font:700 16px ui-rounded,"Segoe UI",system-ui,sans-serif;box-shadow:0 8px 0 #17142038}
+dialog::backdrop{background:#17142066}
+.tabs b{font-size:20px;align-self:center}
+.moods{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px}
+.moods input{position:absolute;opacity:0}
+.moods span{display:grid;place-items:center;height:52px;border-radius:10px;background:#e4dfd2;cursor:pointer}
+.moods :checked+span{background:#2747e8;color:#fff}
+.moods :focus-visible+span{outline:3px solid #171420;outline-offset:2px}
+#words{display:block;width:100%;margin:8px 0 12px;padding:10px;border:3px solid #171420;border-radius:8px;background:#fff;color:#171420;font:500 16px system-ui,sans-serif;resize:none;user-select:text;-webkit-user-select:text}
+#send{height:44px;padding:0 24px;border-radius:22px;background:#e0322b;color:#fff;font:inherit}
+#thanks{min-height:1.5em;margin:8px 0}
+#talk small{display:block;font:500 13px/1.4 system-ui,sans-serif;color:#5c5866}
+.bar .nudge{background:#ffb400}
+@media(max-width:385px){.bar{gap:4px}.bar button{width:40px;height:40px}}
+@media(max-width:350px){#share{display:none}}
+.tabs{display:flex;gap:8px;margin-bottom:10px}
+.tabs button{flex:none;height:44px;padding:0 14px;border-radius:22px;background:#e4dfd2;color:#171420;font:inherit}
+.tabs [aria-pressed=true]{background:#2747e8;color:#fff}
+#close,#hush{margin-left:auto;width:44px;padding:0;display:grid;place-items:center;background:none}
+#rows{list-style:none;padding:0;min-height:120px}
+#rows li{display:grid;grid-template-columns:2em 1fr auto;padding:5px 4px;border-bottom:2px dashed #e4dfd2;font-variant-numeric:tabular-nums}
+#form{display:flex;align-items:center;gap:10px;margin-top:14px}
+#sign{width:84px;height:44px;border:3px solid #171420;border-radius:8px;background:#fff;color:#171420;font:inherit;font-size:20px;text-align:center;letter-spacing:.12em;user-select:text;-webkit-user-select:text}
+#form button{height:44px;padding:0 20px;border-radius:22px;background:#e0322b;color:#fff;font:inherit}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 </style>
 </head>
 <body>
 <canvas id="c" role="img" aria-label="Offcut game. Steer the scissors around enemies to cut them out of the paper."></canvas>
 <div class="bar">
+<button id="rank" aria-label="Leaderboard" hidden><svg viewBox="0 0 24 24"><path d="M7 4h10v6a5 5 0 0 1-10 0zM7 6H3.500v1.500A3.500 3.500 0 0 0 7 11M17 6h3.500v1.500A3.500 3.500 0 0 1 17 11M12 15v5M8 20h8"/></svg></button>
+<button id="tell" aria-label="Give feedback" hidden><svg viewBox="0 0 24 24"><path d="M4 5h16v11h-9l-4 4v-4H4zM8 9.500h8M8 12.500h5"/></svg></button>
 <button id="share" aria-label="Share your score" hidden><svg viewBox="0 0 24 24"><path d="M12 15V4M8 8l4-4 4 4M5 13v7h14v-7"/></svg></button>
 <button id="mute" aria-label="Mute sound (M)" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 19V5L7.500 9.500z"/><path class="on" d="M15.500 9a4.500 4.500 0 0 1 0 6M18.500 6.500a8 8 0 0 1 0 11"/><path class="off" d="M16 9.500l5 5M21 9.500l-5 5"/></svg></button>
 <button id="pause" aria-label="Pause (P)" aria-pressed="false"><svg viewBox="0 0 24 24"><path class="on" d="M8 5v14M16 5v14"/><path class="off" d="M8 5l11 7-11 7z"/></svg></button>
 </div>
 <button id="daily" hidden></button>
 <button id="revive" hidden><svg viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></svg>Watch an ad to tape it back together</button>
+<dialog id="board" aria-label="Leaderboard">
+<div class="tabs"><button data-tab="all">All time</button><button data-tab="day">Today's daily</button><button id="close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+<ol id="rows"></ol>
+<form id="form"><label for="sign">Your initials</label><input id="sign" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="3" placeholder="ABC"><button>Sign</button></form>
+</dialog>
+<dialog id="talk" aria-label="Feedback">
+<form id="talkform"><div class="tabs"><b>How was that?</b><button type="button" id="hush" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+<div class="moods"><label><input type="radio" name="mood" value="1"><span>Bored</span></label><label><input type="radio" name="mood" value="2"><span>It's fine</span></label><label><input type="radio" name="mood" value="3"><span>One more!</span></label></div>
+<label for="words">What confused you or made you quit? (optional)</label><textarea id="words" maxlength="400" rows="3"></textarea>
+<button id="send">Send</button><p id="thanks" role="status"></p><small>Sent with your run count, best score, last sheet, and whether you used mouse or touch. Please leave out personal details.</small></form>
+</dialog>
 <div id="skins" role="group" aria-label="Scissor colour" hidden></div>
 <div class="sr" role="status" id="say"></div>
 <script id="sim">
@@ -130,7 +167,7 @@ function createSim({ W, H, seed = 1, title = false, x, y, pool = Object.keys(UPG
     W, H, phase: title ? 'title' : 'play', t: 0, stageT: 0, stage: 1, got: 0, quota: 8,
     score: 0, chain: 1, chainT: 0, bestCut: 0, bestChain: 1, invuln: 0, cold: 0, killer: null, revived: false,
     p: { x: x ?? W / 2, y: y ?? H / 2, px: 0, py: 0, vx: 0, vy: 0, a: -Math.PI / 2, dist: 0 },
-    trail: [], enemies: [], stickers: [], shots: [], events: [],
+    trail: [], enemies: [], stickers: [], shots: [], holes: [], events: [],
     mods: { ...Object.fromEntries(Object.keys(UPGRADES).map((id) => [id, 0])), ...twist.mods },
   };
   const p = s.p;
@@ -154,11 +191,12 @@ function createSim({ W, H, seed = 1, title = false, x, y, pool = Object.keys(UPG
     let best = null, bd = -1;
     for (let i = 0; i < 12; i++) {
       const q = { x: 30 + rand() * (s.W - 60), y: 50 + rand() * (s.H - 80) };
+      if (s.holes.some((h) => inPoly(q, h.poly, 30))) continue;
       const d = Math.hypot(q.x - p.x, q.y - p.y);
       if (d > minD) return q;
       if (d > bd) { bd = d; best = q; }
     }
-    return best;
+    return best || { x: p.x < s.W / 2 ? s.W - 40 : 40, y: p.y < s.H / 2 ? s.H - 40 : 60 };
   }
   function spawnRock() {
     const side = Math.floor(rand() * 4), m = 26;
@@ -205,7 +243,7 @@ function createSim({ W, H, seed = 1, title = false, x, y, pool = Object.keys(UPG
     s.bestChain = Math.max(s.bestChain, s.chain);
     s.chainT = s.chainMax();
   }
-  function take(list) {
+  function take(list, poly) {
     const dead = new Set(list.filter((e) => e.k !== 'boss' || --e.hp <= 0));
     s.enemies = s.enemies.filter((e) => !dead.has(e));
     s.got += list.length;
@@ -216,8 +254,9 @@ function createSim({ W, H, seed = 1, title = false, x, y, pool = Object.keys(UPG
     }
     for (const e of list) if (e.k === 'big') {
       for (let i = 0; i < 3; i++) {
-        const a = (i / 3) * TAU + rand();
-        add('mini', clamp(e.x + Math.cos(a) * 26, 15, s.W - 15), clamp(e.y + Math.sin(a) * 26, 15, s.H - 15), 0.7);
+        const a = (i / 3) * TAU + rand(), q = { x: e.x, y: e.y };
+        let d = 26; do { q.x = e.x + Math.cos(a) * d; q.y = e.y + Math.sin(a) * d; d += 10; } while (poly && inPoly(q, poly, 8)); // they jump clear of the hole
+        add('mini', clamp(q.x, 15, s.W - 15), clamp(q.y, 15, s.H - 15), 0.7);
       }
     }
   }
@@ -245,7 +284,7 @@ function createSim({ W, H, seed = 1, title = false, x, y, pool = Object.keys(UPG
     }
     const cx = poly.reduce((a, q) => a + q.x, 0) / poly.length, cy = poly.reduce((a, q) => a + q.y, 0) / poly.length;
     const count = hit.length;
-    let value = 0, pts = 0;
+    let value = 0, pts = 0, open = null;
     if (count) {
       for (const e of hit) value += KIND[e.k].v * (e.angry ? 2 : 1);
       bumpChain(count >= 2);
@@ -255,14 +294,16 @@ function createSim({ W, H, seed = 1, title = false, x, y, pool = Object.keys(UPG
       s.invuln = Math.max(s.invuln, 0.18);
       if (s.mods.freeze && count >= 2) s.cold = 0.5 + 0.45 * s.mods.freeze;
       if (s.mods.encore && count >= 4) s.stickers.push({ id: 'star', x: cx, y: cy, t: 6.5, t0: 6.5 });
-      take(hit);
+      take(hit, poly);
+      s.holes.push(open = { poly, t: 0, life: Math.min(6, 2.5 + 0.5 * count) }); // bigger catch, longer trap
+      if (s.holes.length > 6) s.holes.shift();
       const zaps = (count >= 3 ? 2 * s.mods.confetti : 0) + Math.max(0, count - 4); // big cuts always chain
       if (zaps) {
         const near = s.enemies.filter((e) => e.born <= 0 && e.k !== 'boss').sort((a, b) => Math.hypot(a.x - cx, a.y - cy) - Math.hypot(b.x - cx, b.y - cy));
         for (const e of near.slice(0, zaps)) s.shots.push({ x: cx, y: cy, px: cx, py: cy, e, t: 1.2 });
       }
     }
-    emit('cut', { poly, items: hit, stickers: picks, count, value, pts, chain: s.chain, cx, cy });
+    emit('cut', { poly, items: hit, stickers: picks, count, value, pts, chain: s.chain, cx, cy, open });
     if (s.phase === 'play' && s.got >= s.quota) clearStage();
   }
 
@@ -270,7 +311,7 @@ function createSim({ W, H, seed = 1, title = false, x, y, pool = Object.keys(UPG
     const rest = s.enemies.filter((e) => e.born <= 0);
     s.score += rest.length * 10 * s.chain; s.cold = 0;
     emit('stage', { items: rest, stage: s.stage });
-    s.enemies = []; s.shots = []; s.stickers = [];
+    s.enemies = []; s.shots = []; s.stickers = []; s.holes = [];
     s.phase = 'pick'; pickT = 9;
     const ids = pool.filter((id) => s.mods[id] < UPGRADES[id].max && !(id === 'tape' && s.mods.tape >= 2));
     for (let i = ids.length - 1; i > 0; i--) { const j = Math.floor(deal() * (i + 1)); [ids[i], ids[j]] = [ids[j], ids[i]]; }
@@ -404,6 +445,16 @@ function createSim({ W, H, seed = 1, title = false, x, y, pool = Object.keys(UPG
       if (s.cold > 0 && e.k !== 'rock' && e.born <= 0) { e.px = e.x; e.py = e.y; e.vx = e.vy = 0; } else moveEnemy(e, dt);
     }
     separate();
+    for (const h of s.holes) h.t += dt;
+    s.holes = s.holes.filter((h) => h.t < h.life);
+    if (s.holes.length) {
+      const lost = s.enemies.filter((e) => e.born <= 0 && e.k !== 'boss' && s.holes.some((h) => inPoly(e, h.poly, -1)));
+      if (lost.length) {
+        take(lost);
+        for (const e of lost) { const pts = 10 * KIND[e.k].v * s.chain; s.score += pts; emit('fall', { e, x: e.x, y: e.y, pts }); }
+        if (s.chain > 1) s.chainT = Math.min(s.chainMax(), s.chainT + 0.5);
+      }
+    }
     s.enemies = s.enemies.filter((e) => e.k !== 'rock' || (e.x > -40 && e.x < s.W + 40 && e.y > -40 && e.y < s.H + 40));
 
     for (const b of s.shots) {
@@ -467,7 +518,7 @@ function createSim({ W, H, seed = 1, title = false, x, y, pool = Object.keys(UPG
   s.resize = (w, h) => {
     const fx = w / s.W, fy = h / s.H;
     for (const o of [p, ...s.enemies, ...s.stickers]) { o.x *= fx; o.y *= fy; o.px = o.x; o.py = o.y; }
-    s.trail = []; s.W = w; s.H = h;
+    s.trail = []; s.holes = []; s.W = w; s.H = h;
   };
   if (title) s.stickers.push({ id: 'play', x: W / 2, y: H * 0.6, t: 1e9, t0: 1e9 });
   return s;
@@ -486,17 +537,53 @@ const SKINS = [COBALT, '#e0322b', '#0f8a5f', '#7a35d6', '#ff7a1a', '#e0218a', '#
 const rankOf = (v) => RANKS.reduce((a, r, i) => (v >= r[1] ? i : a), 0);
 
 const KEY = 'offcut.v1';
-const save = { best: 0, cut: 0, runs: 0, mute: false, skin: 0, goal: 0, day: '', dayBest: 0, streak: 0 };
+const save = { best: 0, cut: 0, runs: 0, mute: false, skin: 0, goal: 0, day: '', dayBest: 0, streak: 0, id: '', name: '' };
 // A portal build defines offcutHost (saves, ads, lifecycle). On the plain web page there is none.
 const host = window.offcutHost;
 if (!host) try { Object.assign(save, JSON.parse(localStorage.getItem(KEY)) || {}); } catch {}
 const store = () => { if (host) host.save(save); else try { localStorage.setItem(KEY, JSON.stringify(save)); } catch {} };
 
+// Leaderboard server (leaderboard/worker.js). Empty means no leaderboard, and the button stays hidden.
+const BOARD_URL = window.offcutBoard ?? '';
+let boardTab = 'all';
+async function callBoard(path, body) {
+  const res = await fetch(BOARD_URL + path, { signal: AbortSignal.timeout(8000), ...(body && { method: 'POST', body: JSON.stringify(body) }) });
+  if (!res.ok) throw Error('board ' + res.status);
+  return res.json();
+}
+// Sends a finished run. The card shows the rank when the answer arrives; no answer changes nothing.
+async function submit() {
+  if (!BOARD_URL || host || !card.isBest || !card.s) return;
+  if (!save.id) { save.id = crypto.randomUUID?.() ?? '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, (c) => (c ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (c / 4)))).toString(16)); store(); }
+  const mine = card, run = { board: daily ? save.day : 'all', id: save.id, name: save.name || 'NEW', score: card.s, cut: sim.bestCut, sheet: sim.stage, time: sim.t };
+  save.sent = { ...save.sent, [daily ? 'day' : 'all']: run }; store(); // kept so that signing later can put a name on it
+  try { const got = await callBoard('/score', run); mine.place = got.rank; if (card === mine) $('say').textContent += ` Rank ${got.rank}.`; } catch {}
+}
+async function sendFeedback() {
+  const mood = +$('talk').querySelector('[name=mood]:checked')?.value; if (!mood) { $('thanks').textContent = 'Pick a face first.'; return; }
+  $('send').disabled = true; $('thanks').textContent = 'Sending...';
+  try {
+    await callBoard('/feedback', { mood, text: $('words').value.slice(0, 400), runs: save.runs, best: save.best, sheet: sim.stage, input: ptr.mouse ? 'mouse' : 'touch' });
+    $('talkform').reset(); $('thanks').textContent = 'Thank you! It goes straight to the maker.'; save.told = true; store(); setTimeout(() => $('talk').close(), 1300);
+  } catch { $('thanks').textContent = 'Could not send. Your words are still here, try again.'; }
+  $('send').disabled = false;
+}
+async function showBoard(tab = boardTab) {
+  boardTab = tab; const list = $('rows'), board = tab === 'all' ? 'all' : dayKey();
+  for (const b of $('board').querySelectorAll('[data-tab]')) b.setAttribute('aria-pressed', b.dataset.tab === tab);
+  $('sign').value = save.name; list.textContent = 'Loading...';
+  if (!$('board').open) openDialog($('board'));
+  let top; try { top = (await callBoard('/top?board=' + board)).top; } catch { top = null; }
+  if (boardTab !== tab) return;
+  if (!top || !top.length) { list.textContent = top ? 'Nobody yet. Be first.' : 'Board is not answering. Try again soon.'; return; }
+  list.replaceChildren(...top.map((q, i) => { const li = document.createElement('li'); for (const v of [i + 1, q.name, comma(q.score)]) { const s = document.createElement('span'); s.textContent = v; li.append(s); } return li; }));
+}
+
 // One goal at a time, counted within a run. Some add a new upgrade to the deck for good.
 const GOALS = [
   ['CUT 3 AT ONCE', 'cut', 3], ['REACH SHEET 2', 'stage', 2], ['CATCH A STAR', 'star', 1, 'magnet'],
   ['CHAIN *5', 'chain', 5], ['CUT 5 AT ONCE', 'cut', 5], ['5 CLOSE CALLS', 'graze', 5, 'freeze'],
-  ['REACH SHEET 3', 'stage', 3], ['CUT 5 STAPLES', 'staple', 5], ['CUT 4 ANGRY ONES', 'angry', 4], ['CUT 8 AT ONCE', 'cut', 8, 'encore'],
+  ['REACH SHEET 3', 'stage', 3], ['CUT 5 STAPLES', 'staple', 5], ['LURE 4 INTO HOLES', 'fall', 4], ['CUT 8 AT ONCE', 'cut', 8, 'encore'],
   ['MEET BIG BLOT ON SHEET 4', 'stage', 4], ['SCORE 5,000', 'score', 5000], ['CUT OUT A ROCK', 'rock', 1], ['CATCH 3 STARS', 'star', 3], ['BEAT BIG BLOT', 'boss', 1],
   ['CHAIN *10', 'chain', 10], ['SCORE 15,000', 'score', 15000], ['REACH SHEET 6', 'stage', 6], ['CUT 12 AT ONCE', 'cut', 12], ['15 CLOSE CALLS', 'graze', 15],
   ['CUT 4 ROCKS', 'rock', 4], ['SCORE 40,000', 'score', 40000], ['REACH SHEET 9', 'stage', 9], ['BEAT BIG BLOT TWICE', 'boss', 2],
@@ -559,6 +646,7 @@ const SFX = {
   },
   drum: (n) => { for (let i = 0; i < 5; i++) tone(150 + n * 8 + i * 26, 0.07, { type: 'triangle', vol: 0.07 + i * 0.025, at: now() + i * 0.05 }); },
   star: () => { for (let i = 0; i < 5; i++) tone(note(5 + i * 2, 440), 0.3, { type: 'triangle', vol: 0.12, at: now() + i * 0.05 }); },
+  fall: () => { tone(620 + Math.random() * 120, 0.34, { type: 'triangle', to: 110, vol: 0.16 }); },
   graze: () => { hiss(0.12, { f: 900, to: 3800, q: 4, vol: 0.2 }); tone(990, 0.07, { vol: 0.07 }); },
   snap: () => { tone(320, 0.12, { type: 'square', to: 90, vol: 0.13 }); hiss(0.06, { f: 2200, vol: 0.2 }); },
   plop: () => { tone(260 + Math.random() * 80, 0.09, { to: 110, vol: 0.09 }); },
@@ -637,7 +725,7 @@ const comma = (n) => Math.round(n).toString().replace(/\B(?=(\d{3})+$)/g, ',');
 
 /* ---------- state ---------- */
 let W, H, sc, dpr, sim, state = 'title', paused = false, awake = false, shown = 0, bestSeen = false, startBest = 0;
-let holes = [], sheet = null, bits = [], pops = [], blots = [], shake = 0, shX = 0, shY = 0, stop = 0, slow = 0, resumeT = 1, flash = 0, punch = 0, deadT = 0, open = 0, snipAt = 0, vt = 0, card = null, near = null, hush = 0, daily = false, run = {}, goalPulse = 0, busy = false;
+let holes = [], sheet = null, bits = [], pops = [], blots = [], shake = 0, shX = 0, shY = 0, stop = 0, slow = 0, resumeT = 1, flash = 0, punch = 0, deadT = 0, open = 0, snipAt = 0, vt = 0, card = null, near = null, hush = 0, daily = false, run = {}, goalPulse = 0, busy = false, falls = [];
 const ptr = { x: 0, y: 0, mouse: true, seen: false, down: false, ax: 0, ay: 0, id: null };
 const keys = new Set();
 
@@ -647,29 +735,36 @@ function fit() {
   sc = Math.sqrt((w * h) / 460000); // same play area on every screen shape
   cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
   W = w / sc; H = h / sc;
-  cv.style.backgroundImage = grainURL; cv.style.backgroundSize = `${256 * sc}px`;
+  cv.style.backgroundSize = `${256 * sc}px`;
   if (sim) { sim.resize(W, H); holes = []; }
 }
-let grainURL;
-const grain = (() => {
-  const t = document.createElement('canvas'); t.width = t.height = 256; const q = t.getContext('2d');
+// One tile per sheet: plain, graph, ruled, spots, stripes, kraft crosses. All repeat at 256.
+const PRINT = [
+  () => {},
+  (q) => { for (let i = 0; i < 256; i += 32) { q.globalAlpha = i % 128 ? 0.4 : 0.9; q.fillRect(i, 0, 1.5, 256); q.fillRect(0, i, 256, 1.5); } },
+  (q) => { for (let i = 16; i < 256; i += 32) q.fillRect(0, i, 256, 1.8); },
+  (q) => { q.fillStyle = 'rgba(255,255,255,.42)'; for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { q.beginPath(); q.arc(i * 64 + (j % 2) * 32 + 16, j * 64 + 32, 9, 0, TAU); q.fill(); } },
+  (q) => { q.strokeStyle = 'rgba(255,255,255,.3)'; q.lineWidth = 15; for (let i = -256; i < 512; i += 64) { q.beginPath(); q.moveTo(i - 20, -20); q.lineTo(i + 276, 276); q.stroke(); } },
+  (q) => { for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { const x = i * 64 + (j % 2) * 32 + 16, y = j * 64 + 32; q.fillRect(x - 6, y - 1, 12, 2); q.fillRect(x - 1, y - 6, 2, 12); } },
+];
+const grain = PRINT.map((print) => {
+  const t = document.createElement('canvas'); t.width = t.height = 256; const q = t.getContext('2d'); q.fillStyle = 'rgba(40,60,120,.2)'; print(q); q.globalAlpha = 1;
   for (let i = 0; i < 1500; i++) {
     q.strokeStyle = Math.random() < 0.5 ? 'rgba(255,255,255,.16)' : 'rgba(60,40,20,.07)'; q.lineWidth = 0.6 + Math.random() * 0.7;
     const x = Math.random() * 256, y = Math.random() * 256, a = Math.random() * 7, l = 2 + Math.random() * 7;
     q.beginPath(); q.moveTo(x, y); q.quadraticCurveTo(x + Math.cos(a) * l, y + Math.sin(a) * l, x + Math.cos(a + 0.6) * l * 1.6, y + Math.sin(a + 0.6) * l * 1.6); q.stroke();
   }
-  grainURL = `url(${t.toDataURL()})`;
-  return g.createPattern(t, 'repeat');
-})();
+  return { url: `url(${t.toDataURL()})`, fill: g.createPattern(t, 'repeat') };
+});
 const paperI = () => (sim.stage - 1 + (sim.phase === 'pick' ? 1 : 0)) % 6;
 
 function begin(from) {
   if (daily && save.day !== dayKey()) { save.streak = streakNow() + 1; save.day = dayKey(); save.dayBest = 0; }
   sim = createSim({ W, H, pool: pool(), seed: daily ? Date.parse(dayKey()) / 864e5 : (Math.random() * 2 ** 32) >>> 0, twist: daily ? twistOf() : undefined, ...(from ? { x: from.x, y: from.y } : {}) });
-  run = { cut: 0, stage: 1, star: 0, chain: 1, graze: 0, staple: 0, angry: 0, score: 0, rock: 0, boss: 0 }; goalPulse = 2.5;
+  run = { cut: 0, stage: 1, star: 0, chain: 1, graze: 0, staple: 0, angry: 0, score: 0, rock: 0, boss: 0, fall: 0 }; goalPulse = 2.5;
   if (from) sim.p.a = from.a;
   state = 'play'; paused = false; shown = 0; bestSeen = false; startBest = daily ? save.dayBest : save.best;
-  holes = from ? holes : []; sheet = null; bits = []; pops = []; blots = []; card = null;
+  holes = from ? holes : []; sheet = null; bits = []; pops = []; blots = []; falls = []; card = null;
   shake = stop = slow = flash = punch = deadT = hush = 0; resumeT = 1; snipAt = 0; near = null;
   save.runs++; if (save.runs <= 2) sim.mods.tape = 1; // nobody dies to their first mistake
   store(); SFX.go(); ui(); host?.playing(true);
@@ -703,6 +798,8 @@ function ui() {
   $('pause').hidden = state !== 'play';
   $('pause').setAttribute('aria-pressed', paused); $('mute').setAttribute('aria-pressed', save.mute);
   $('daily').hidden = state === 'play' || save.runs < 2; $('daily').setAttribute('aria-label', daily ? 'Back to the normal game' : `Play the daily sheet: ${twistOf().name}, ${twistOf().does}`);
+  $('rank').hidden = $('tell').hidden = !BOARD_URL || !!host || (state === 'play' && !paused);
+  $('tell').classList.toggle('nudge', !save.told && save.runs >= 5); // ask once people have played enough to have an opinion
   $('share').hidden = !!host || state !== 'dead'; $('revive').hidden = !host?.canReward() || state !== 'dead' || sim.revived || sim.stage < 2;
   const n = rankOf(save.best) + 1, box = $('skins');
   box.hidden = n < 2 || (state === 'play' && !paused);
@@ -731,7 +828,7 @@ function handle(e) {
     case 'start': begin(p); return true;
     case 'cut': {
       const n = e.count, i = paperI();
-      holes.push({ poly: e.poly, items: e.items.map((o) => ({ ...o })), stickers: e.stickers, cx: e.cx, cy: e.cy, t: 0, c: i, spin: (Math.random() - 0.5) * 1.3 });
+      holes.push({ poly: e.poly, items: e.items.map((o) => ({ ...o })), stickers: e.stickers, cx: e.cx, cy: e.cy, t: 0, heal: 0, open: e.open, c: i, spin: (Math.random() - 0.5) * 1.3 });
       if (holes.length > 8) holes.shift();
       if (!n) { if (!e.stickers.length) SFX.empty(); break; }
       for (const o of e.items) { if (o.k in run && o.k !== 'boss') run[o.k]++; if (o.angry) run.angry++; }
@@ -754,6 +851,9 @@ function handle(e) {
       else { run.boss++; slow = 0.3; flash = 0.6; SFX.best(); pop('BIG BLOT DOWN!', W / 2, H * 0.35, 30, { fill: RED, life: 1.6 }); }
       break;
     case 'spit': SFX.lunge(); burst(e.x, e.y, 6, [INK], 160, 4); break;
+    case 'fall':
+      run.fall++; SFX.fall(); falls.push({ e: { ...e.e }, t: 0, spin: (Math.random() - 0.5) * 7 }); kick(0.06);
+      pop('+' + e.pts, e.x, e.y - 18, 13, { fill: COBALT, life: 0.7 }); burst(e.x, e.y, 4, [INK, WHITE], 90, 3); break;
     case 'star': run.star++; SFX.star(); burst(e.x, e.y, 24, [GOLD, WHITE], 200); pop('+' + e.pts, e.x, e.y - 20, 22, { fill: '#a86500' }); kick(0.2); break;
     case 'graze': run.graze++; SFX.graze(); pop('CLOSE +' + e.pts, e.x, e.y - 26, 11, { fill: COBALT, life: 0.55 }); burst(e.x, e.y, 5, [WHITE, COBALT], 130, 3); break;
     case 'snap': SFX.snap(); burst(e.x, e.y, 8, [WHITE, '#77727f'], 130, 4); pop('SNAP', e.x, e.y - 24, 13, { fill: '#5c5866' }); break;
@@ -781,6 +881,7 @@ function die(e) {
   card = { s, isBest, rank: rankOf(s), up: rankOf(save.best) > was, prev: startBest, best: Math.max(old, s) };
   $('say').textContent = `Score ${s}. Best ${card.best}. Biggest cut ${sim.bestCut}. Press space to go again.`;
   if (isBest && s) setTimeout(SFX.best, 380);
+  submit();
   ui();
 }
 
@@ -897,11 +998,11 @@ function scissors(x, y, a, spread, broken = 0, size = 1.15) {
   g.restore();
 }
 function polyPath(poly) { g.beginPath(); for (const q of poly) g.lineTo(q.x, q.y); g.closePath(); }
-function paperFill(i) { g.fillStyle = PAPER[i]; g.fill(); g.fillStyle = grain; g.fill(); }
+function paperFill(i) { g.fillStyle = PAPER[i]; g.fill(); g.fillStyle = grain[i].fill; g.fill(); }
 function hole(h) {
-  const f = h.t / 0.75, heal = clamp((h.t - 0.6) / 0.4, 0, 1), next = (h.c + 1) % 6;
+  const f = h.t / 0.75, heal = h.heal, next = (h.c + 1) % 6;
   g.save(); g.globalAlpha = 1 - heal; polyPath(h.poly); g.save(); g.clip();
-  g.fillStyle = PAPER[next]; g.fillRect(0, 0, W, H); g.fillStyle = 'rgba(23,20,32,.2)'; g.fillRect(0, 0, W, H);
+  g.fillStyle = PAPER[next]; g.fillRect(0, 0, W, H); g.fillStyle = grain[next].fill; g.fillRect(0, 0, W, H); g.fillStyle = 'rgba(23,20,32,.28)'; g.fillRect(0, 0, W, H);
   if (f < 1) {
     const k = f * f, s = 1 - 0.75 * k;
     g.save(); g.globalAlpha = 1 - k * k; g.translate(h.cx, h.cy + 34 * k); g.rotate(h.spin * k); g.scale(s, s); g.translate(-h.cx, -h.cy);
@@ -910,8 +1011,9 @@ function hole(h) {
     for (const e of h.items) enemy(e, e.x, e.y, true);
     g.restore();
   }
-  g.lineJoin = 'round'; g.translate(1, 5); polyPath(h.poly); g.strokeStyle = 'rgba(23,20,32,.3)'; g.lineWidth = 11; g.stroke(); g.restore();
-  g.strokeStyle = WHITE; g.lineWidth = 2; g.lineJoin = 'round'; polyPath(h.poly); g.stroke(); g.restore();
+  g.lineJoin = 'round'; g.translate(1, 5); polyPath(h.poly); g.strokeStyle = 'rgba(23,20,32,.38)'; g.lineWidth = 15; g.stroke(); g.restore();
+  const left = h.open ? h.open.life - h.open.t : 1, warn = h.open && left < 0.6 && Math.sin(vt * 30) > 0; // the rim blinks before it closes
+  g.strokeStyle = warn ? RED : WHITE; g.lineWidth = h.open ? 3.5 : 2; g.lineJoin = 'round'; polyPath(h.poly); g.stroke(); g.restore();
 }
 function trail() {
   const tr = sim.trail; if (tr.length < 2) return;
@@ -994,12 +1096,13 @@ function gameOver() {
   const back = 1 + 1.6 * (f - 1) ** 3 + 0.6 * (f - 1) ** 2, cw = Math.min(400, W - 40), ch = 306, side = W > H, away = (v, m) => (v < m / 2 ? 0.7 : 0.3) * m; // keep the killer in view
   const x = side ? clamp(away(sim.p.x, W), cw / 2 + 14, W - cw / 2 - 14) : W / 2, y = (side ? H / 2 : clamp(away(sim.p.y, H), ch / 2 + 60, H - ch / 2 - 70)) + (1 - back) * H * 0.6;
   g.save(); g.translate(x, y); g.rotate((1 - f) * 0.16 - 0.012);
-  g.beginPath(); g.roundRect(-cw / 2, -ch / 2, cw, ch, 10); g.save(); g.translate(3, 8); g.fillStyle = 'rgba(23,20,32,.28)'; g.fill(); g.restore(); g.fillStyle = '#fffdf6'; g.fill(); g.fillStyle = grain; g.fill();
+  g.beginPath(); g.roundRect(-cw / 2, -ch / 2, cw, ch, 10); g.save(); g.translate(3, 8); g.fillStyle = 'rgba(23,20,32,.28)'; g.fill(); g.restore(); g.fillStyle = '#fffdf6'; g.fill(); g.fillStyle = grain[0].fill; g.fill();
   const roll = clamp((deadT - 0.2) / 0.35, 0, 1), r = card.rank, next = RANKS[r + 1];
   const size = Math.min(52, ((cw - 50) / textW(comma(card.s), 52)) * 52);
   g.translate(0, -10); text(card.isBest && card.s ? (daily ? "TODAY'S BEST" : 'NEW BEST') : daily ? twistOf().name : 'YOU CUT', 0, -112, 14, { fill: card.isBest && card.s ? RED : INK });
   text(comma(card.s * (1 - (1 - roll) ** 3)), 0, -68, size, { bold: 1.4 });
   if (!card.isBest) text(`${comma(card.best - card.s)} SHORT OF ${daily ? "TODAY'S" : 'YOUR'} BEST`, 0, -22, 10.5, { fill: '#5c5866' });
+  else if (card.place) text(`${daily ? 'TODAY' : 'WORLD'} RANK ${card.place > 1000 ? '1,000+' : comma(card.place)}`, 0, -21, 13, { fill: COBALT });
   else if (card.prev) text(`BEAT ${comma(card.prev)}`, 0, -22, 10.5, { fill: '#5c5866' });
   g.save(); g.translate(-cw / 2 + 48, 28); g.rotate(-0.08); g.beginPath(); g.rect(-19, -25, 38, 50); sticker(PAPER[r % 6], 5); text(RANKS[r][0], 0, 0, 15); g.restore();
   const bx = -cw / 2 + 86, bw = cw - 116, have = next ? clamp((card.s - RANKS[r][1]) / (next[1] - RANKS[r][1]), 0, 1) : 1;
@@ -1016,10 +1119,12 @@ function draw() {
   const amp = shake * shake * 13, sx = shX + (Math.random() - 0.5) * amp, sy = shY + (Math.random() - 0.5) * amp, k = sc * dpr;
   g.setTransform(k, 0, 0, k, 0, 0); g.globalAlpha = 1;
   const pi = paperI(); g.clearRect(0, 0, W, H);
-  if (pi !== paperOn) { paperOn = pi; cv.style.backgroundColor = PAPER[pi]; }
+  if (pi !== paperOn) { paperOn = pi; cv.style.backgroundColor = PAPER[pi]; cv.style.backgroundImage = grain[pi].url; }
   g.translate(sx, sy);
+  if (hush > 0 && !calmMotion) { const z = 1 + 0.05 * hush * hush * (3 - 2 * hush), q = lerpP(); g.translate(q.x, q.y); g.scale(z, z); g.translate(-q.x, -q.y); }
   for (const b of blots) { g.fillStyle = `rgba(23,20,32,${0.13 * (1 - b.t / 3)})`; circle(b.x, b.y, 12 + b.t * 3); g.fill(); }
   for (const h of holes) hole(h);
+  for (const f of falls) { const k = f.t / 0.45, z = 1 - 0.8 * k; g.save(); g.globalAlpha = 1 - k * k; g.translate(f.e.x + f.e.vx * f.t * 0.4, f.e.y + f.e.vy * f.t * 0.4 + 16 * k); g.rotate(f.spin * k); g.scale(z, z); enemy(f.e, 0, 0, true); g.restore(); }
   if (sheet) {
     const f = sheet.t / 0.7, e = f * f, s = 1 - 0.65 * e;
     g.save(); g.globalAlpha = 1 - e * e; g.translate(W / 2, H / 2 + e * 60); g.rotate(-0.5 * e); g.scale(s, s); g.translate(-W / 2, -H / 2);
@@ -1096,6 +1201,22 @@ const setMute = () => { save.mute = !save.mute; store(); wakeAudio(); if (au.mas
 $('mute').onclick = setMute;
 $('daily').onclick = () => { if (busy) return; wakeAudio(); awake = true; daily = !daily; begin(); ptr.seen = false; }; // else the scissors chase the cursor into the corner
 $('revive').onclick = revive;
+$('rank').onclick = () => { if (state === 'title' || state === 'dead' || paused) showBoard(daily ? 'day' : 'all'); };
+$('board').querySelectorAll('[data-tab]').forEach((b) => { b.onclick = () => showBoard(b.dataset.tab); });
+$('close').onclick = () => $('board').close();
+$('tell').onclick = () => { if (state === 'play' && !paused) return; $('thanks').textContent = ''; openDialog($('talk')); };
+$('hush').onclick = () => $('talk').close();
+// A closing dialog hands focus back to whatever had it. Leave nothing there, so Space retries at once.
+function openDialog(d) { document.activeElement?.blur(); d.showModal(); }
+$('talkform').onsubmit = (e) => { e.preventDefault(); sendFeedback(); };
+$('sign').oninput = () => { $('sign').value = $('sign').value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 3); };
+$('form').onsubmit = async (e) => {
+  e.preventDefault(); const name = $('sign').value; if (name.length !== 3) return $('sign').focus();
+  save.name = name; store(); SFX.tap();
+  // Put the new name on scores that are already up. An old daily is refused by the server, which is fine.
+  await Promise.allSettled(Object.values(save.sent || {}).map((run) => callBoard('/score', { ...run, name })));
+  if ($('board').open) showBoard(); // the player may have closed it while this was on its way
+};
 $('share').onclick = async () => {
   const link = /^http/.test(location.protocol) && top === self ? '\n' + location.href.split(/[?#]/)[0] : '';
   const msg = `Offcut${daily ? ` daily ${dayKey()} (${twistOf().name.toLowerCase()})` : ''}: ${comma(card.s)}\nBiggest cut ${sim.bestCut}, chain x${sim.bestChain}, sheet ${sim.stage}${link}`;
@@ -1103,7 +1224,7 @@ $('share').onclick = async () => {
 };
 $('pause').onclick = () => setPause(!paused);
 addEventListener('keydown', (e) => {
-  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.ctrlKey || e.metaKey || e.altKey || $('board').open || $('talk').open) return;
   if (/^Arrow|Space/.test(e.code) && e.target.tagName !== 'BUTTON') e.preventDefault();
   if (e.repeat) return;
   if (e.code === 'KeyM') return setMute();
@@ -1159,7 +1280,8 @@ function tick(dt) {
   shown += (sim.score - shown) * Math.min(1, dt * 14); if (sim.score - shown < 1) shown = sim.score;
   goalPulse = Math.max(0, goalPulse - dt);
   const ease = Math.exp(-dt * 12); shX *= ease; shY *= ease; shake = Math.max(0, shake - dt * 2.4); punch = Math.max(0, punch - dt * 5); flash = Math.max(0, flash - dt * 4);
-  for (const h of holes) h.t += dt; holes = holes.filter((h) => h.t < 1);
+  for (const h of holes) { h.t += dt; if (h.t > 0.6 && !(h.open && h.open.t < h.open.life)) h.heal += dt * 2.6; } holes = holes.filter((h) => h.heal < 1);
+  for (const f of falls) f.t += dt; falls = falls.filter((f) => f.t < 0.45);
   for (const b of blots) b.t += dt; blots = blots.filter((b) => b.t < 3);
   if (sheet && (sheet.t += dt) > 0.7) sheet = null;
   const drag = Math.exp(-dt * 3.5);

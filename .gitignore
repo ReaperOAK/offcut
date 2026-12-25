@@ -1,3 +1,5 @@
 dist-*/
 *.zip
 *.mp4
+.wrangler/
+node_modules/

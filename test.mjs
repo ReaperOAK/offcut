@@ -136,6 +136,30 @@ const until = (p, f, t = 25000) => p.waitForFunction(`(()=>{const o=window.__off
   await die(); await p.evaluate(() => { offcutHost.between = offcutHost.reward = () => Promise.reject(Error('ad broke')); }); await p.keyboard.press('Space'); await p.waitForTimeout(80); assert.equal(await get(p, 'o.state'), 'play', 'a broken ad never blocks a retry');
   console.log('portal hooks ok');
 }
+// ink that walks into an open hole falls out of the page and counts
+{
+  const s = createSim({ W: 900, H: 510, x: 800, y: 255 }); s.step(DT, 0, 0);
+  s.holes = [{ poly: [{ x: 300, y: 200 }, { x: 400, y: 200 }, { x: 400, y: 300 }, { x: 300, y: 300 }], t: 0, life: 0.5 }];
+  const blot = (x) => ({ k: 'blot', x, y: 250, px: x, py: 250, vx: 0, vy: 0, age: 1, born: 0, st: 0, stT: 1, a: 0, graze: 9, id: 1 }); s.enemies = [blot(350), blot(500)];
+  s.step(DT, 0, 0); assert.equal(s.enemies.length, 1); assert.equal(s.got, 1); assert.equal(s.events.filter((e) => e.type === 'fall').length, 1);
+  for (let i = 0; i < 70; i++) s.step(DT, 0, 0); assert.equal(s.holes.length, 0, 'holes close again');
+}
+// leaderboard: hidden without a server; with one, a new best is sent, ranked, and can be signed later
+{
+  const { serve } = await import('./leaderboard/dev.mjs'), srv = await serve();
+  const plain = await open({ viewport: { width: 1280, height: 720 } }); if (!(await plain.evaluate(() => BOARD_URL))) assert(!(await plain.isVisible('#rank')));
+  const c = await browser.newContext({ viewport: { width: 1280, height: 720 } }), p = await c.newPage(); p.on('pageerror', (e) => errors.push(e.message));
+  await p.addInitScript((u) => { window.offcutBoard = u; localStorage['offcut.v1'] ??= JSON.stringify({ best: 10, runs: 5 }); }, srv.url); await p.goto(url); await p.waitForTimeout(200);
+  await p.keyboard.press('Space'); await p.evaluate(() => { __offcut.sim.score = 640; }); await until(p, "o.state==='dead'&&o.deadT>.3", 90000);
+  await p.waitForFunction(() => /Rank 1/.test(document.getElementById('say').textContent)); await p.click('#rank'); await p.waitForSelector('#rows li'); assert(/NEW/.test(await p.innerText('#rows')));
+  await p.fill('#sign', 'oak1'); await p.keyboard.press('Enter'); await p.waitForFunction(() => /OAK/.test(document.getElementById('rows').innerText));
+  await p.keyboard.press('Space'); assert.equal(await get(p, 'o.state'), 'dead', 'keys do not leak out of the board'); await p.keyboard.press('Escape'); await p.waitForFunction(() => !document.getElementById('board').open); await p.keyboard.press('Space'); assert.equal(await get(p, 'o.state'), 'play');
+  await until(p, "o.state==='dead'&&o.deadT>.3", 90000); await p.click('#tell'); await p.click('#send'); assert(/Pick/.test(await p.innerText('#thanks')));
+  await p.click('.moods label:nth-child(3)'); await p.fill('#words', 'more rocks please m p'); assert.equal(await get(p, 'o.paused'), false); await p.click('#send'); await p.waitForFunction(() => !document.getElementById('talk').open);
+  assert.deepEqual({ ...(await srv.env.DB.prepare('SELECT mood, text, input FROM feedback').first()) }, { mood: 3, text: 'more rocks please m p', input: 'mouse' }); await p.keyboard.press('Space');
+  srv.close(); await p.evaluate(() => { __offcut.sim.score = 9000; }); await until(p, "o.state==='dead'&&o.deadT>.3", 90000); await p.keyboard.press('Space'); assert.equal(await get(p, 'o.state'), 'play', 'a dead server never blocks play');
+  console.log('trap holes, leaderboard, feedback ok');
+}
 assert.deepEqual(errors, []);
 await browser.close();
 console.log('all ok');
