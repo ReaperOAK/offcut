@@ -8,12 +8,13 @@ const get = async (b) => { const r = await fetch(`${s.url}/top?board=${b}`); ret
 let [c, d] = await post({}); assert.deepEqual([c, d.rank, d.best], [200, 1, 500]);
 [, d] = await post({ id: id(2), name: 'BOB', score: 900 }); assert.equal(d.rank, 1);
 [, d] = await post({ score: 100, name: 'NEW' }); assert.deepEqual([d.rank, d.best], [2, 500], 'a worse score never replaces a better one');
-assert.deepEqual(d.top, [{ name: 'BOB', score: 900 }, { name: 'NEW', score: 500 }]); assert(!JSON.stringify(d).includes('0000'), 'ids stay private');
+assert.deepEqual(d.top, [{ name: 'BOB', score: 900 }, { name: 'Cutter 0000', score: 500 }]); assert(!JSON.stringify(d).includes('0000-'), 'ids stay private');
 [, d] = await post({ score: 1200 }); assert.equal(d.rank, 1);
 [, d] = await get(today); assert.deepEqual(d.top, [], 'boards are separate');
 for (let i = 10; i < 25; i++) await post({ id: id(i), board: today, score: i }); [, d] = await get(today); assert.equal(d.top.length, 10); assert.equal(d.top[0].score, 24);
-for (const bad of [{ score: 0 }, { score: -5 }, { score: 1.5 }, { score: '900' }, { score: 4e6 }, { name: 'ab' }, { name: '<b>' }, { board: '2020-01-01' }, { board: "x' OR 1=1" }, { id: 'me' }, { sheet: 40 }, { time: 0 }, { cut: 500 }, '{', 'null', '[]', 'x'.repeat(900)]) assert.equal((await post(bad))[0], 400, JSON.stringify(bad));
-[, d] = await post({ id: id(3), name: 'KKK', score: 5 }); assert(d.top.some((r) => r.name === 'CUT'));
+for (const bad of [{ score: 0 }, { score: -5 }, { score: 1.5 }, { score: '900' }, { score: 4e6 }, { name: '' }, { name: ' ab' }, { name: 'ab ' }, { name: 'abcdefghijklm' }, { name: 'a@b.com' }, { name: 5 }, { name: '<b>' }, { board: '2020-01-01' }, { board: "x' OR 1=1" }, { id: 'me' }, { sheet: 40 }, { time: 0 }, { cut: 500 }, '{', 'null', '[]', 'x'.repeat(900)]) assert.equal((await post(bad))[0], 400, JSON.stringify(bad));
+[, d] = await post({ id: id(3), name: 'KKK', score: 5 }); assert.equal(d.top.at(-1).name, 'Cutter 0000');
+for (const [name, shown] of [['Paper_Cat 7', 'Paper_Cat 7'], ['x', 'x'], ['Cassie', 'Cassie'], ['f_u-c k', 'Cutter 0000'], ['xXsh1tXx', 'Cutter 0000']]) { [, d] = await post({ id: id(3), name, score: 5 }); assert.equal(d.top.at(-1).name, shown); }
 assert.equal((await get('nope'))[0], 400); assert.equal((await fetch(s.url + '/x')).status, 404);
 const noon = Date.parse('2026-12-25T12:00Z'); assert(validBoard('2026-12-26', noon) && validBoard('2026-12-24', noon) && !validBoard('2026-12-27', noon)); assert(!validRun(null, noon));
 const say = async (o) => (await fetch(s.url + '/feedback', { method: 'POST', body: JSON.stringify({ mood: 3, text: 'more', runs: 4, best: 900, sheet: 2, input: 'touch', ...o }) })).status;

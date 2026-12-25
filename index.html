@@ -52,9 +52,16 @@ dialog::backdrop{background:#17142066}
 .tabs [aria-pressed=true]{background:#2747e8;color:#fff}
 #close,#hush{margin-left:auto;width:44px;padding:0;display:grid;place-items:center;background:none}
 #rows{list-style:none;padding:0;min-height:120px}
-#rows li{display:grid;grid-template-columns:2em 1fr auto;padding:5px 4px;border-bottom:2px dashed #e4dfd2;font-variant-numeric:tabular-nums}
-#form{display:flex;align-items:center;gap:10px;margin-top:14px}
-#sign{width:84px;height:44px;border:3px solid #171420;border-radius:8px;background:#fff;color:#171420;font:inherit;font-size:20px;text-align:center;letter-spacing:.12em;user-select:text;-webkit-user-select:text}
+#rows li{display:grid;grid-template-columns:2em minmax(0,1fr) auto;gap:6px;padding:5px 4px;border-bottom:2px dashed #e4dfd2;font-variant-numeric:tabular-nums}
+#rows li span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#form{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin-top:14px}
+#form label{width:100%}
+#sign,#name{height:44px;border:3px solid #171420;border-radius:8px;background:#fff;color:#171420;font:700 16px ui-rounded,"Segoe UI",system-ui,sans-serif;text-align:center;user-select:text;-webkit-user-select:text}
+#sign{flex:1;min-width:0}
+#tag{position:fixed;left:50%;top:72%;transform:translateX(-50%)}
+#name{width:212px;box-shadow:0 3px 0 #17142038}
+#sign::placeholder,#name::placeholder{color:#5c5866;opacity:1}
+@media(max-height:480px){#tag{left:auto;right:calc(12px + env(safe-area-inset-right));top:auto;bottom:76px;transform:none}}
 #form button{height:44px;padding:0 20px;border-radius:22px;background:#e0322b;color:#fff;font:inherit}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 </style>
@@ -69,11 +76,12 @@ dialog::backdrop{background:#17142066}
 <button id="pause" aria-label="Pause (P)" aria-pressed="false"><svg viewBox="0 0 24 24"><path class="on" d="M8 5v14M16 5v14"/><path class="off" d="M8 5l11 7-11 7z"/></svg></button>
 </div>
 <button id="daily" hidden></button>
+<form id="tag" hidden><input id="name" aria-label="Your name on the leaderboard, optional. Everyone can see it." autocomplete="off" spellcheck="false" maxlength="12" enterkeyhint="done" placeholder="Your name (optional)"></form>
 <button id="revive" hidden><svg viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></svg>Watch an ad to tape it back together</button>
 <dialog id="board" aria-label="Leaderboard">
 <div class="tabs"><button data-tab="all">All time</button><button data-tab="day">Today's daily</button><button id="close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
 <ol id="rows"></ol>
-<form id="form"><label for="sign">Your initials</label><input id="sign" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="3" placeholder="ABC"><button>Sign</button></form>
+<form id="form"><label for="sign">Your name</label><input id="sign" autocomplete="off" spellcheck="false" maxlength="12"><button>Save</button></form>
 </dialog>
 <dialog id="talk" aria-label="Feedback">
 <form id="talkform"><div class="tabs"><b>How was that?</b><button type="button" id="hush" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
@@ -587,7 +595,7 @@ async function sendFeedback() {
 async function showBoard(tab = boardTab) {
   boardTab = tab; const list = $('rows'), board = tab === 'all' ? 'all' : dayKey();
   for (const b of $('board').querySelectorAll('[data-tab]')) b.setAttribute('aria-pressed', b.dataset.tab === tab);
-  $('sign').value = save.name; list.textContent = 'Loading...';
+  $('sign').value = save.name; $('sign').placeholder = save.id ? 'Cutter ' + save.id.slice(0, 4).toUpperCase() : 'Nickname'; list.textContent = 'Loading...';
   if (!$('board').open) openDialog($('board'));
   let top; try { top = (await callBoard('/top?board=' + board)).top; } catch { top = null; }
   if (boardTab !== tab) return;
@@ -828,7 +836,9 @@ function ui() {
   $('pause').setAttribute('aria-pressed', paused); $('mute').setAttribute('aria-pressed', save.mute);
   $('daily').hidden = state === 'play' || save.runs < 2; $('daily').setAttribute('aria-label', daily ? 'Back to the normal game' : `Play the daily sheet: ${twistOf().name}, ${twistOf().does}`);
   $('rank').hidden = $('tell').hidden = !BOARD_URL || !!host || (state === 'play' && !paused);
-  $('tell').classList.toggle('nudge', !save.told && save.runs >= 5); // ask once people have played enough to have an opinion
+  $('tag').hidden = !BOARD_URL || !!host || state !== 'title' || awake;
+  const unsigned = state === 'dead' && !save.name && !!save.sent; $('rank').classList.toggle('nudge', unsigned);
+  $('tell').classList.toggle('nudge', !unsigned && !save.told && save.runs >= 5); // ask once people have played enough to have an opinion
   $('share').hidden = !!host || state !== 'dead'; $('revive').hidden = !host?.canReward() || state !== 'dead' || sim.revived || sim.stage < 2;
   const n = rankOf(save.best) + 1, box = $('skins');
   box.hidden = n < 2 || (state === 'play' && !paused);
@@ -1211,13 +1221,14 @@ function press(x, y) {
   if (state === 'dead') { if (deadT > 0.2) again(); return; }
   if (paused) { setPause(false); return; }
   if (state === 'title') {
-    if (!awake) { awake = true; SFX.go(); burst(sim.p.x, sim.p.y, 16, [WHITE, SKINS[save.skin]], 180); if (save.runs) begin(sim.p); return; }
+    if (!awake) { awake = true; SFX.go(); burst(sim.p.x, sim.p.y, 16, [WHITE, SKINS[save.skin]], 180); ui(); if (save.runs) begin(sim.p); return; }
     const k = sim.stickers[0];
     if (x === undefined || (k && Math.hypot(x / sc - k.x, y / sc - k.y) < 40)) begin(sim.p);
   }
 }
 cv.addEventListener('pointerdown', (e) => {
   e.preventDefault(); usingKeys = false; ptr.mouse = e.pointerType === 'mouse'; ptr.seen = true;
+  if (document.activeElement === $('name')) { $('name').blur(); if (!ptr.mouse) return; } // a tap outside only puts the phone keyboard away
   if (!ptr.mouse) { if (ptr.down && ptr.id !== e.pointerId) return; try { cv.setPointerCapture(e.pointerId); } catch {} }
   Object.assign(ptr, { x: e.clientX, y: e.clientY, ax: e.clientX, ay: e.clientY, down: true, id: e.pointerId });
   press(e.clientX, e.clientY);
@@ -1244,12 +1255,19 @@ $('hush').onclick = () => $('talk').close();
 // A closing dialog hands focus back to whatever had it. Leave nothing there, so Space retries at once.
 function openDialog(d) { document.activeElement?.blur(); d.showModal(); }
 $('talkform').onsubmit = (e) => { e.preventDefault(); sendFeedback(); };
-$('sign').oninput = () => { $('sign').value = $('sign').value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 3); };
+// The server takes the same characters. Anything else is dropped while typing.
+const cleanName = (v) => v.replace(/[^A-Za-z0-9 _-]/g, '').replace(/ +/g, ' ').trimStart().slice(0, 12);
+$('sign').oninput = $('name').oninput = (e) => { const v = cleanName(e.target.value); if (v !== e.target.value) e.target.value = v; };
+// Puts the name on scores that are already up. An old daily is refused by the server, which is fine.
+async function signAs(name) {
+  save.name = $('name').value = name.trim(); store();
+  await Promise.allSettled(Object.values(save.sent || {}).map((run) => callBoard('/score', { ...run, name: save.name || 'NEW' })));
+}
+$('name').value = save.name;
+$('name').onchange = () => signAs($('name').value);
+$('tag').onsubmit = (e) => { e.preventDefault(); $('name').blur(); };
 $('form').onsubmit = async (e) => {
-  e.preventDefault(); const name = $('sign').value; if (name.length !== 3) return $('sign').focus();
-  save.name = name; store(); SFX.tap();
-  // Put the new name on scores that are already up. An old daily is refused by the server, which is fine.
-  await Promise.allSettled(Object.values(save.sent || {}).map((run) => callBoard('/score', { ...run, name })));
+  e.preventDefault(); SFX.tap(); await signAs($('sign').value); ui();
   if ($('board').open) showBoard(); // the player may have closed it while this was on its way
 };
 $('share').onclick = async () => {
@@ -1259,7 +1277,7 @@ $('share').onclick = async () => {
 };
 $('pause').onclick = () => setPause(!paused);
 addEventListener('keydown', (e) => {
-  if (e.ctrlKey || e.metaKey || e.altKey || $('board').open || $('talk').open) return;
+  if (e.ctrlKey || e.metaKey || e.altKey || $('board').open || $('talk').open || e.target === $('name')) return;
   if (/^Arrow|Space/.test(e.code) && e.target.tagName !== 'BUTTON') e.preventDefault();
   if (e.repeat) return;
   if (e.code === 'KeyM') return setMute();

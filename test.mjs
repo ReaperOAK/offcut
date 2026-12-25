@@ -170,12 +170,19 @@ const until = (p, f, t = 25000) => p.waitForFunction(`(()=>{const o=window.__off
   const c = await browser.newContext({ viewport: { width: 1280, height: 720 } }), p = await c.newPage(); p.on('pageerror', (e) => errors.push(e.message));
   await p.addInitScript((u) => { window.offcutBoard = u; localStorage['offcut.v1'] ??= JSON.stringify({ best: 10, runs: 5, learned: true }); }, srv.url); await p.goto(url); await p.waitForTimeout(200);
   await p.keyboard.press('Space'); await p.evaluate(() => { __offcut.sim.score = 640; }); await until(p, "o.state==='dead'&&o.deadT>.3", 90000);
-  await p.waitForFunction(() => /Rank 1/.test(document.getElementById('say').textContent)); await p.click('#rank'); await p.waitForSelector('#rows li'); assert(/NEW/.test(await p.innerText('#rows')));
-  await p.click('#sign', { clickCount: 3 }); await p.keyboard.type('oak1'); await p.keyboard.press('Enter'); await p.waitForFunction(() => /OAK/.test(document.getElementById('rows').innerText));
+  await p.waitForFunction(() => /Rank 1/.test(document.getElementById('say').textContent)); await p.click('#rank'); await p.waitForSelector('#rows li'); assert(/Cutter [0-9A-F]{4}/.test(await p.innerText('#rows'))); assert(await p.evaluate(() => document.getElementById('rank').classList.contains('nudge')));
+  await p.click('#sign', { clickCount: 3 }); await p.keyboard.type('Oak_1 wasd<>'); await p.keyboard.press('Enter'); await p.waitForFunction(() => /Oak_1 wasd\s/.test(document.getElementById('rows').innerText));
   await p.keyboard.press('Space'); assert.equal(await get(p, 'o.state'), 'dead', 'keys do not leak out of the board'); await p.keyboard.press('Escape'); await p.waitForFunction(() => !document.getElementById('board').open); await p.keyboard.press('Space'); assert.equal(await get(p, 'o.state'), 'play');
   await until(p, "o.state==='dead'&&o.deadT>.3", 90000); await p.click('#tell'); await p.click('#send'); assert(/Pick/.test(await p.innerText('#thanks')));
   await p.click('.moods label:nth-child(3)'); await p.click('#words'); await p.keyboard.type('more rocks please m p'); assert.equal(await get(p, 'o.paused'), false); await p.click('#send'); await p.waitForFunction(() => !document.getElementById('talk').open);
   assert.deepEqual({ ...(await srv.env.DB.prepare('SELECT mood, text, input FROM feedback').first()) }, { mood: 3, text: 'more rocks please m p', input: 'mouse' }); assert.deepEqual((await srv.env.DB.prepare('SELECT run FROM runs').all()).results.map((r) => r.run), [6, 7], 'every run is counted once'); await p.keyboard.press('Space');
+  // the name box on the main screen: optional, never starts a run by itself, and renames scores that are already up
+  await p.reload(); await p.waitForTimeout(300); assert.equal(await p.inputValue('#name'), 'Oak_1 wasd'); await p.click('#name', { clickCount: 3 }); await p.keyboard.type('Sam was here'); assert.equal(await get(p, 'o.awake'), false, 'typing does not start the game');
+  await p.keyboard.press('Enter'); await p.waitForTimeout(300); assert.equal(await get(p, 'o.awake'), false); assert.equal((await srv.env.DB.prepare('SELECT name FROM scores').first()).name, 'Sam was here');
+  await p.keyboard.press('Space'); assert.equal(await get(p, 'o.state'), 'play'); assert(!(await p.isVisible('#name')));
+  { const t = await browser.newContext({ viewport: { width: 390, height: 760 }, hasTouch: true, isMobile: true }), q = await t.newPage(); q.on('pageerror', (e) => errors.push(e.message)); await q.addInitScript((u) => { window.offcutBoard = u; }, srv.url); await q.goto(url); await q.waitForTimeout(300);
+    await q.tap('#name'); await q.keyboard.type('Mia'); await q.touchscreen.tap(195, 330); assert.equal(await get(q, 'o.awake'), false, 'the first tap outside only closes the keyboard'); assert.equal(await q.evaluate(() => JSON.parse(localStorage['offcut.v1']).name), 'Mia');
+    await q.touchscreen.tap(195, 330); assert.equal(await get(q, 'o.awake'), true); assert(!(await q.isVisible('#name'))); await t.close(); }
   srv.close(); await p.evaluate(() => { __offcut.sim.score = 9000; }); await until(p, "o.state==='dead'&&o.deadT>.3", 90000); await p.keyboard.press('Space'); assert.equal(await get(p, 'o.state'), 'play', 'a dead server never blocks play');
   console.log('trap holes, leaderboard, feedback ok');
 }
