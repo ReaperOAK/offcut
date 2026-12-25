@@ -483,9 +483,11 @@ function createSim({ W, H, seed = 1, title = false, x, y, pool = Object.keys(UPG
       if (d <= 0) {
         if (s.lesson) { if (grazeCd <= 0) { grazeCd = 1.2; emit('bump', { x: e.x, y: e.y }); } continue; }
         if (s.invuln > 0) continue;
-        if (s.mods.tape > 0) {
-          s.mods.tape--; s.invuln = 1.4;
-          blast(130);
+        const early = !s.graced && s.t < 8; // one free save: real players hated dying in the first seconds
+        if (early || s.mods.tape > 0) {
+          if (early) s.graced = true; else s.mods.tape--;
+          s.invuln = 1.4;
+          blast(130, early);
         } else {
           s.phase = 'dead'; s.killer = e;
           emit('die', { x: p.x, y: p.y, k: e.k });
@@ -500,11 +502,11 @@ function createSim({ W, H, seed = 1, title = false, x, y, pool = Object.keys(UPG
       }
     }
   };
-  function blast(r) {
+  function blast(r, early = false) {
     const near = s.enemies.filter((o) => o.k !== 'boss' && Math.hypot(o.x - p.x, o.y - p.y) < r);
     s.enemies = s.enemies.filter((o) => !near.includes(o));
     for (const o of s.enemies) if (o.k === 'boss') o.stun = 1.6;
-    emit('shield', { x: p.x, y: p.y, items: near });
+    emit('shield', { x: p.x, y: p.y, items: near, early });
   }
   s.revive = () => {
     if (s.phase !== 'dead' || s.revived) return false;
@@ -879,7 +881,7 @@ function handle(e) {
     case 'rock': SFX.rock(); break;
     case 'zap': SFX.zap(); burst(e.x, e.y, 10, [INK, GOLD, RED, COBALT], 170); pop('+' + e.pts, e.x, e.y, 12); break;
     case 'chainlost': if (e.chain > 2) SFX.lost(); break;
-    case 'shield': SFX.shield(); stop = 0.06; kick(0.7); flash = 0.7; burst(e.x, e.y, 40, [WHITE, INK, '#d9c58a'], 280); pop(sim.revived && sim.invuln > 1.5 ? 'BACK TOGETHER' : 'TAPE SAVED YOU', e.x, e.y - 40, 16, { fill: COBALT, life: 1.2 }); break;
+    case 'shield': SFX.shield(); stop = 0.06; kick(0.7); flash = 0.7; burst(e.x, e.y, 40, [WHITE, INK, '#d9c58a'], 280); pop(sim.revived && sim.invuln > 1.5 ? 'BACK TOGETHER' : e.early ? 'LUCKY START' : 'TAPE SAVED YOU', e.x, e.y - 40, 16, { fill: COBALT, life: 1.2 }); break;
     case 'stage': SFX.stage(); stop = 0.06; kick(0.5); sheet = { items: e.items.map((o) => ({ ...o })), c: (e.stage - 1) % 6, t: 0 }; blots = []; holes = []; break;
     case 'pick': SFX.pick(); burst(e.x, e.y, 24, [COBALT, WHITE], 200); pop(UPGRADES[e.id].name, e.x, e.y - 30, 20, { fill: COBALT, life: 1.2 }); break;
     case 'next': if (e.boss) { SFX.rock(); kick(0.4); } pop(e.boss ? 'BIG BLOT! CUT ROUND IT 3 TIMES' : 'SHEET ' + e.stage, W / 2, H * (p.y > H / 2 ? 0.25 : 0.75), e.boss ? 17 : 34, { life: e.boss ? 2.2 : 1.2 }); break;

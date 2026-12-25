@@ -37,6 +37,12 @@ const circle = (s, x, y, R, done) => { for (let i = 0; i < 1500 && !done(); i++)
   assert.equal(s.revive(), false); die(); assert.equal(s.revive(), true); assert.equal(s.phase, 'play');
   assert(s.enemies.every((e) => Math.hypot(e.x - s.p.x, e.y - s.p.y) >= 220)); const t = s.t; die(); assert(s.t > t + 1.9); assert.equal(s.revive(), false);
 }
+// one free save in the first 8 seconds, never a second one
+{
+  const s = createSim({ W: 900, H: 510 }), hit = () => { s.invuln = 0; s.enemies = [{ k: 'blot', x: s.p.x, y: s.p.y, px: 0, py: 0, vx: 0, vy: 0, age: 0, born: 0, graze: 9, id: 1 }]; s.step(DT, 0, 0); return s.phase; };
+  assert.equal(hit(), 'play'); assert.equal(hit(), 'dead');
+  const late = createSim({ W: 900, H: 510 }); late.t = 9; late.enemies = [{ k: 'blot', x: late.p.x, y: late.p.y, px: 0, py: 0, vx: 0, vy: 0, age: 0, born: 0, graze: 9, id: 1 }]; late.step(DT, 0, 0); assert.equal(late.phase, 'dead');
+}
 // the first lesson: ink waits and cannot hurt; the first catch starts the real game
 {
   const s = createSim({ W: 460, H: 1000, lesson: true }); for (let i = 0; i < 3600; i++) s.step(DT, 0, 0);
