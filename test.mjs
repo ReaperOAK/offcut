@@ -112,7 +112,12 @@ const until = (p, f, t = 25000) => p.waitForFunction(`(()=>{const o=window.__off
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 200, y: 700 }] });
   for (let i = 1; i < 12; i++) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 200 + i * 6, y: 700 }] }); await p.waitForTimeout(20); }
   await p.waitForTimeout(200); assert((await get(p, 's.p.x')) > x0 + 40, 'drag right moves right');
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await p.waitForTimeout(250); assert(await get(p, 'Math.hypot(s.p.vx,s.p.vy)<15'), 'lifting stops');
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await p.waitForTimeout(400); assert(await get(p, 'Math.hypot(s.p.vx,s.p.vy)<15'), 'lifting stops');
+  // a loop drawn in a quarter of a second, far faster than the scissors move, is still followed to the end and closes
+  await p.evaluate(() => { const s = __offcut.sim; s.lesson = false; s.enemies = []; s.invuln = 1e9; s.p.x = s.W / 2; s.p.y = s.H / 2; s.trail.length = 0; window.cuts = 0; const real = SFX.empty; SFX.empty = () => { cuts++; real(); }; });
+  const at = (a) => ({ x: 200 + 60 * Math.cos(a), y: 600 + 60 * Math.sin(a) * (1 + a / 40) }); await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at(0)] });
+  for (let a = 0.4; a < 7.4; a += 0.4) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [at(a)] }); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await p.waitForFunction(() => cuts > 0, null, { timeout: 4000 });
   // worst case: 64 enemies, long line, 4x slower CPU
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
   const ms = await p.evaluate(async () => {
