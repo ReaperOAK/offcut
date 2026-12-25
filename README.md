@@ -24,3 +24,7 @@ To deploy, from `leaderboard/`: `npx wrangler login`, `npx wrangler d1 create of
 To read feedback: `npx wrangler d1 execute offcut-board --remote --command "SELECT * FROM feedback ORDER BY at DESC"`
 
 To see how many players come back for another run: `npx wrangler d1 execute offcut-board --remote --command "SELECT run, count(*) AS players, round(avg(time)) AS seconds FROM runs GROUP BY run ORDER BY run"`
+
+## Playgama build
+
+`node build-portal.mjs` writes `dist-playgama/`, `node test-portal.mjs` checks it. That build plays every sound from `audio/*.mp3`. After changing a sound in `index.html`, run `node make-sounds.mjs` (needs ffmpeg) first.

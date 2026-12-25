@@ -161,10 +161,11 @@ function inPoly(p, poly, margin) {
   return inside || near;
 }
 
+const quotaOf = (stage) => [5, 10, 16][stage - 1] ?? 2 + 6 * stage; // short first sheets: real players rarely lasted eight catches
 function createSim({ W, H, seed = 1, title = false, x, y, pool = Object.keys(UPGRADES), twist = {}, lesson = false }) {
   const rand = makeRng(seed), deal = makeRng(seed ^ 0x5bd1e995); // upgrades have their own dice: a daily deals everyone the same hand
   const s = {
-    W, H, phase: title ? 'title' : 'play', t: 0, stageT: 0, stage: 1, got: 0, quota: 8,
+    W, H, phase: title ? 'title' : 'play', t: 0, stageT: 0, stage: 1, got: 0, quota: quotaOf(1),
     score: 0, chain: 1, chainT: 0, bestCut: 0, bestChain: 1, invuln: 0, cold: 0, killer: null, revived: false, lesson, // lesson: ink sits still and cannot hurt until the first catch
     p: { x: x ?? W / 2, y: y ?? H / 2, px: 0, py: 0, vx: 0, vy: 0, a: -Math.PI / 2, dist: 0 },
     trail: [], enemies: [], stickers: [], shots: [], holes: [], events: [],
@@ -328,7 +329,7 @@ function createSim({ W, H, seed = 1, title = false, x, y, pool = Object.keys(UPG
     }));
   }
   function nextStage() {
-    s.stage++; s.got = 0; s.quota = 2 + 6 * s.stage; s.stageT = 0;
+    s.stage++; s.got = 0; s.quota = quotaOf(s.stage); s.stageT = 0;
     s.phase = 'play'; s.stickers = [];
     calm = 0.5; spawnT = 0.5; spillT = 0.1; rockT = 2.5; starT = 7;
     s.chainT = s.chainMax();
@@ -609,7 +610,7 @@ const dayKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1
 const twistOf = () => TWISTS[Math.round(Date.parse(dayKey()) / 864e5) % TWISTS.length];
 const streakNow = () => { const y = new Date(); y.setDate(y.getDate() - 1); return save.day === dayKey() || save.day === dayKey(y) ? save.streak : 0; };
 
-/* ---------- audio: everything is synthesised ---------- */
+/* ---------- audio: synthesised here, played from audio/*.mp3 in the Playgama build ---------- */
 const au = { ctx: null, host: true };
 const volume = () => (save.mute || !au.host ? 0 : 0.8);
 function wakeAudio() {
@@ -623,48 +624,57 @@ function wakeAudio() {
     au.sfx = c.createGain(); au.sfx.connect(au.master);
     au.lp = c.createBiquadFilter(); au.lp.type = 'lowpass'; au.lp.frequency.value = 9000;
     au.music = c.createGain(); au.music.gain.value = 0.55; au.music.connect(au.lp).connect(au.master);
-    const n = c.sampleRate; au.noise = c.createBuffer(1, n, n);
-    const d = au.noise.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
     au.next = c.currentTime + 0.1; au.step = 0;
     setInterval(musicTick, 30);
   }
   if (au.ctx.state !== 'running') au.ctx.resume();
 }
-function tone(f, dur, { type = 'sine', vol = 0.2, to = f, at = 0, bus = au.sfx, attack = 0.003 } = {}) {
-  if (!au.ctx || au.ctx.state !== 'running') return;
-  const t = Math.max(au.ctx.currentTime, at || 0), o = au.ctx.createOscillator(), a = au.ctx.createGain();
+// SYNTH START: build-portal.mjs swaps this block for sound-files.js, which plays the same notes from files.
+const loadSounds = () => Promise.resolve();
+function playTone(c, bus, t, vol, f, dur, type, to, attack) {
+  const o = c.createOscillator(), a = c.createGain();
   o.type = type; o.frequency.setValueAtTime(f, t); if (to !== f) o.frequency.exponentialRampToValueAtTime(Math.max(20, to), t + dur);
   a.gain.setValueAtTime(0.0001, t); a.gain.linearRampToValueAtTime(vol, t + attack); a.gain.exponentialRampToValueAtTime(0.0001, t + dur);
   o.connect(a).connect(bus); o.start(t); o.stop(t + dur + 0.02);
 }
-function hiss(dur, { f = 3000, to = f, q = 1, vol = 0.2, type = 'bandpass', at = 0, bus = au.sfx } = {}) {
-  if (!au.ctx || au.ctx.state !== 'running') return;
-  const t = Math.max(au.ctx.currentTime, at || 0), s = au.ctx.createBufferSource(), b = au.ctx.createBiquadFilter(), a = au.ctx.createGain();
-  s.buffer = au.noise; b.type = type; b.Q.value = q; b.frequency.setValueAtTime(f, t); b.frequency.exponentialRampToValueAtTime(to, t + dur);
+let noise;
+function playHiss(c, bus, t, vol, dur, f, to, q, type) {
+  if (!noise) { noise = c.createBuffer(1, c.sampleRate, c.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+  const s = c.createBufferSource(), b = c.createBiquadFilter(), a = c.createGain();
+  s.buffer = noise; b.type = type; b.Q.value = q; b.frequency.setValueAtTime(f, t); b.frequency.exponentialRampToValueAtTime(to, t + dur);
   a.gain.setValueAtTime(vol, t); a.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  s.connect(b).connect(a).connect(bus); s.start(t, Math.random() * 0.7); s.stop(t + dur + 0.02);
+  s.connect(b).connect(a).connect(bus); s.start(t, Math.random() * 0.3); s.stop(t + dur + 0.02);
+}
+// SYNTH END
+const running = () => au.ctx && au.ctx.state === 'running', tenth = (v) => +v.toFixed(1);
+function tone(f, dur, { type = 'sine', vol = 0.2, to = f, at = 0, bus = au.sfx, attack = 0.003 } = {}) {
+  if (running()) playTone(au.ctx, bus, Math.max(au.ctx.currentTime, at), vol, tenth(f), dur, type, tenth(to), attack);
+}
+function hiss(dur, { f = 3000, to = f, q = 1, vol = 0.2, type = 'bandpass', at = 0, bus = au.sfx } = {}) {
+  if (running()) playHiss(au.ctx, bus, Math.max(au.ctx.currentTime, at), vol, dur, tenth(f), tenth(to), q, type);
 }
 const PENTA = [0, 3, 5, 7, 10];
 const note = (i, base = 220) => base * 2 ** ((PENTA[((i % 5) + 5) % 5] + 12 * Math.floor(i / 5)) / 12);
 const now = () => (au.ctx ? au.ctx.currentTime : 0);
+const vary = (n) => Math.floor(Math.random() * 4) * n / 4; // four versions, so that every sound can be a file
 const SFX = {
-  snip: () => { hiss(0.022, { f: 5200 + Math.random() * 900, q: 3, vol: 0.05 }); },
+  snip: () => { hiss(0.022, { f: 5200 + vary(900), q: 3, vol: 0.05 }); },
   empty: () => { hiss(0.09, { f: 4200, to: 1800, q: 1.5, vol: 0.12 }); },
   cut: (n, chain) => {
     hiss(0.07, { f: 6500, to: 2500, q: 1.2, vol: 0.3 });
     hiss(0.28, { f: 1600, to: 300, q: 0.8, vol: 0.12 + Math.min(0.2, n * 0.025), at: now() + 0.03 });
-    tone(150 + n * 4, 0.2, { to: 44, vol: Math.min(0.75, 0.32 + n * 0.05) });
+    tone(150 + Math.min(n, 12) * 4, 0.2, { to: 44, vol: Math.min(0.75, 0.32 + n * 0.05) });
     for (let i = 0; i < Math.min(n, 12); i++) {
       const f = note(chain - 1 + i, 330), at = now() + 0.025 + i * 0.042;
       tone(f, 0.24, { type: 'triangle', vol: 0.17, at }); tone(f * 2, 0.1, { vol: 0.06, at });
     }
   },
-  drum: (n) => { for (let i = 0; i < 5; i++) tone(150 + n * 8 + i * 26, 0.07, { type: 'triangle', vol: 0.07 + i * 0.025, at: now() + i * 0.05 }); },
+  drum: (n) => { for (let i = 0; i < 5; i++) tone(150 + Math.min(n, 12) * 8 + i * 26, 0.07, { type: 'triangle', vol: 0.07 + i * 0.025, at: now() + i * 0.05 }); },
   star: () => { for (let i = 0; i < 5; i++) tone(note(5 + i * 2, 440), 0.3, { type: 'triangle', vol: 0.12, at: now() + i * 0.05 }); },
-  fall: () => { tone(620 + Math.random() * 120, 0.34, { type: 'triangle', to: 110, vol: 0.16 }); },
+  fall: () => { tone(620 + vary(120), 0.34, { type: 'triangle', to: 110, vol: 0.16 }); },
   graze: () => { hiss(0.12, { f: 900, to: 3800, q: 4, vol: 0.2 }); tone(990, 0.07, { vol: 0.07 }); },
   snap: () => { tone(320, 0.12, { type: 'square', to: 90, vol: 0.13 }); hiss(0.06, { f: 2200, vol: 0.2 }); },
-  plop: () => { tone(260 + Math.random() * 80, 0.09, { to: 110, vol: 0.09 }); },
+  plop: () => { tone(260 + vary(80), 0.09, { to: 110, vol: 0.09 }); },
   angry: () => { tone(180, 0.14, { type: 'sawtooth', to: 270, vol: 0.05 }); },
   wind: () => { tone(420, 0.45, { type: 'square', to: 1150, vol: 0.035 }); },
   lunge: () => { hiss(0.2, { f: 3200, to: 700, q: 2, vol: 0.2 }); },
@@ -687,16 +697,19 @@ function musicTick() {
   au.lp.frequency.setTargetAtTime(live ? 9000 : 420, au.ctx.currentTime, 0.08);
   if (au.next < au.ctx.currentTime - 0.3) au.next = au.ctx.currentTime + 0.05;
   while (au.next < au.ctx.currentTime + 0.12) {
-    const st = au.step % 16, bar = Math.floor(au.step / 16) % 4, t = au.next, m = { at: t, bus: au.music };
-    const heat = live ? sim.chain : 1, stage = live ? sim.stage : 1, root = 110 * 2 ** (ROOT[bar] / 12);
-    if (BASS[st] >= 0) tone(note(BASS[st], root), 0.22, { ...m, type: 'triangle', vol: 0.3 });
-    if (st % 8 === 0) tone(120, 0.13, { ...m, to: 42, vol: 0.45 });
-    if (heat >= 2 && st % 4 === 2) hiss(0.04, { ...m, f: 8000, type: 'highpass', vol: 0.09 });
-    if (heat >= 3 && st % 8 === 4) hiss(0.1, { ...m, f: 1900, q: 0.8, vol: 0.16 });
-    if ((heat >= 4 || stage >= 3) && st % 2 === 0) tone(note((au.step * 3) % 7, root * 4), 0.12, { ...m, vol: 0.075 });
-    if (heat >= 6 && st % 2) tone(note((au.step * 5) % 9, root * 4), 0.09, { ...m, type: 'triangle', vol: 0.06 });
-    au.next += 60 / (102 + Math.min(40, stage * 4)) / 4; au.step++;
+    const stage = live ? sim.stage : 1;
+    playStep(au.step++, au.next, live ? sim.chain : 1, stage);
+    au.next += 60 / (102 + Math.min(40, stage * 4)) / 4;
   }
+}
+function playStep(step, t, heat, stage) {
+  const st = step % 16, bar = Math.floor(step / 16) % 4, m = { at: t, bus: au.music }, root = 110 * 2 ** (ROOT[bar] / 12);
+  if (BASS[st] >= 0) tone(note(BASS[st], root), 0.22, { ...m, type: 'triangle', vol: 0.3 });
+  if (st % 8 === 0) tone(120, 0.13, { ...m, to: 42, vol: 0.45 });
+  if (heat >= 2 && st % 4 === 2) hiss(0.04, { ...m, f: 8000, type: 'highpass', vol: 0.09 });
+  if (heat >= 3 && st % 8 === 4) hiss(0.1, { ...m, f: 1900, q: 0.8, vol: 0.16 });
+  if ((heat >= 4 || stage >= 3) && st % 2 === 0) tone(note((step * 3) % 7, root * 4), 0.12, { ...m, vol: 0.075 });
+  if (heat >= 6 && st % 2) tone(note((step * 5) % 9, root * 4), 0.09, { ...m, type: 'triangle', vol: 0.06 });
 }
 
 /* ---------- lettering: one stroke font, no downloads ---------- */
@@ -1067,6 +1080,7 @@ function hud() {
       text(comma(shown), 16, top + 14, 26 * (1 + punch * 0.16), { align: 0, out: 0.8 });
       const best = Math.max(startBest, 0);
       if (best) text(bestSeen ? 'NEW BEST' : (daily ? 'TODAY ' : 'BEST ') + comma(best), 16, top + 44, 10.5, { align: 0, fill: bestSeen ? RED : 'rgba(23,20,32,.72)' });
+      if (sim.phase === 'play' && !sim.lesson) { const s = `SHEET ${sim.stage}   ${Math.min(sim.got, sim.quota)}/${sim.quota}`; text(s, Math.max(W / 2, 30 + textW(comma(shown), 26) + textW(s, 11) / 2), top + 4, 11, { out: 0.8 }); }
       if (sim.chain > 1) {
         const y = top + 76, k = clamp(sim.chainT / sim.chainMax(), 0, 1), low = k < 0.35 && Math.sin(vt * 26) > 0;
         text('*' + sim.chain, 16, y, 20 + sim.chain, { align: 0, fill: low ? RED : COBALT, out: 0.8 });
@@ -1311,7 +1325,7 @@ function tick(dt) {
 }
 ptr.mouse = !matchMedia('(pointer: coarse)').matches;
 fit(); toTitle();
-if (host) host.start({ sound: (on) => { au.host = on; if (au.master) au.master.gain.value = volume(); }, pause: () => setPause(true) }).then((d) => { Object.assign(save, d); ui(); requestAnimationFrame(frame); requestAnimationFrame(() => host.ready()); });
+if (host) host.start({ sound: (on) => { au.host = on; if (au.master) au.master.gain.value = volume(); }, pause: () => setPause(true) }).then(async (d) => { Object.assign(save, d); await loadSounds(host.progress).catch(() => {}); host.progress?.(100); ui(); requestAnimationFrame(frame); requestAnimationFrame(() => host.ready()); });
 else requestAnimationFrame(frame);
 // Read-only hook for the browser test.
 window.__offcut = { get sim() { return sim; }, get state() { return state; }, get paused() { return paused; }, get awake() { return awake; }, get deadT() { return deadT; }, get counts() { return { bits: bits.length, holes: holes.length, pops: pops.length, blots: blots.length }; }, get scale() { return sc; }, audio: au };

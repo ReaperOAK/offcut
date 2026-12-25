@@ -26,6 +26,7 @@
       } catch { return {}; }
     },
     save(data) { const json = JSON.stringify(data); init.then((up) => up && quiet(b.storage.set([KEY], [json]))); },
+    progress(percent) { init.then((up) => up && quiet(b.setGameLoadingProgress?.(percent))); },
     ready() { send('GAME_READY'); },
     playing(on) { send(on ? 'GAMEPLAY_STARTED' : 'GAMEPLAY_STOPPED'); },
     // The Bridge decides whether an ad is due, so most retries pass straight through.

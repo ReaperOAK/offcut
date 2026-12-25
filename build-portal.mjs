@@ -7,7 +7,11 @@ assert.equal(html.split(head).length, 2);
 const web = html.replace(/<meta (name="claude:search"|property="og:|name="twitter:).*\n/g, '');
 for (const d of ['dist-playgama', 'dist-web']) { rmSync(d, { recursive: true, force: true }); mkdirSync(d); }
 writeFileSync('dist-web/index.html', web);
-writeFileSync('dist-playgama/index.html', web.replace(head, `${head}\n<script src="playgama-bridge.js"></script>\n<script src="portal.js"></script>`));
+const from = web.indexOf('// SYNTH START'), to = web.indexOf('// SYNTH END'); assert(from > 0 && to > from);
+const filed = web.slice(0, from) + readFileSync('sound-files.js', 'utf8').replace(/\r\n/g, '\n').replace('/*map*/ {}', readFileSync('audio/sounds.json', 'utf8')) + web.slice(to);
+assert(!/createOscillator|Math\.random\(\) \* 2 - 1/.test(filed), 'the Playgama build plays files, it does not synthesise');
+writeFileSync('dist-playgama/index.html', filed.replace(head, `${head}\n<script src="playgama-bridge.js"></script>\n<script src="portal.js"></script>`));
+for (const id of ['music', 'sfx']) cpSync(`audio/${id}.mp3`, `dist-playgama/audio/${id}.mp3`);
 cpSync('portal.js', 'dist-playgama/portal.js');
 cpSync('../orbit/node_modules/@playgama/bridge/dist/playgama-bridge.js', 'dist-playgama/playgama-bridge.js');
 writeFileSync('dist-playgama/playgama-bridge-config.json', JSON.stringify({ advertisement: { banner: { disable: true }, rewarded: { placementFallback: 'revive' } } }, null, 2) + '\n');
