@@ -787,7 +787,7 @@ function text(s, x, y, size, { fill = INK, out = 0, align = 0.5, bold = 1.25, ti
 const comma = (n) => Math.round(n).toString().replace(/\B(?=(\d{3})+$)/g, ',');
 
 /* ---------- state ---------- */
-let W, H, sc, dpr, sim, state = 'title', paused = false, awake = false, shown = 0, bestSeen = false, startBest = 0;
+let W, H, sc, dpr, sim, state = 'title', paused = false, awake = false, awakeT = 0, shown = 0, bestSeen = false, startBest = 0;
 let holes = [], sheet = null, bits = [], pops = [], blots = [], shake = 0, shX = 0, shY = 0, stop = 0, slow = 0, resumeT = 1, flash = 0, punch = 0, deadT = 0, open = 0, snipAt = 0, vt = 0, card = null, near = null, hush = 0, daily = false, run = {}, goalPulse = 0, busy = false, falls = [];
 const ptr = { x: 0, y: 0, mouse: true, seen: false, down: false, ax: 0, ay: 0, id: null };
 const keys = new Set(), pen = makePen();
@@ -1362,6 +1362,8 @@ function tick(dt) {
   open = 0.1 + 0.34 * Math.abs(Math.sin(p.dist * 0.085)) * Math.min(1, moving / 80);
   if (state !== 'dead' && p.dist > snipAt) { snipAt = p.dist + 37; SFX.snip(); }
   if (state === 'dead') deadT += dt;
+  // A circle wider than the line can reach never closes. Nobody gets stuck on the title: the first lesson teaches the same cut.
+  if (state === 'title' && awake && !$('board').open && !$('talk').open && (awakeT += dt) > 8) begin(sim.p);
   if (state === 'play' && startBest && !bestSeen && sim.score > startBest) { bestSeen = true; SFX.best(); pop('NEW BEST!', W / 2, W > H ? 74 : 150, 24, { fill: RED, life: 1.3 }); burst(p.x, p.y, 40, [GOLD, RED, COBALT, WHITE], 260); }
   shown += (sim.score - shown) * Math.min(1, dt * 14); if (sim.score - shown < 1) shown = sim.score;
   goalPulse = Math.max(0, goalPulse - dt);

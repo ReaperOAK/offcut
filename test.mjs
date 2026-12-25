@@ -73,6 +73,12 @@ const open = async (opt) => { const c = await browser.newContext(opt), p = await
 const get = (p, f) => p.evaluate(`(()=>{const o=window.__offcut,s=o.sim;return ${f}})()`);
 const until = (p, f, t = 25000) => p.waitForFunction(`(()=>{const o=window.__offcut,s=o.sim;return ${f}})()`, null, { timeout: t, polling: 15 });
 
+// a circle too wide to close still gets the player into the first lesson
+{
+  const p = await open({ viewport: { width: 1280, height: 720 } }); await p.waitForTimeout(8500); assert.equal(await get(p, 'o.state'), 'title', 'nothing starts before the first press');
+  await p.mouse.click(640, 300); for (let i = 0; i < 400 && (await get(p, 'o.state')) === 'title'; i++) { await p.mouse.move(640 + Math.cos(i * 0.1) * 300, 360 + Math.sin(i * 0.1) * 300); await p.waitForTimeout(25); }
+  assert.equal(await get(p, 'o.state'), 'play'); assert.equal(await get(p, 's.lesson'), true); await p.close();
+}
 // mouse: wake, circle the play sticker with real moves, die, retry
 {
   const p = await open({ viewport: { width: 1280, height: 720 } });
