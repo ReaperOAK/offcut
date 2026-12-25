@@ -1093,8 +1093,9 @@ function dailyTag() {
   const x = 12 / sc, y = 18 / sc, w = 156 / sc, h = 56 / sc, m = 9 / sc, n = streakNow();
   g.beginPath(); g.roundRect(x, y, w, h, 8); sticker(daily ? WHITE : COBALT, 5);
   const o = { align: 0, fill: daily ? INK : WHITE };
-  text(daily ? 'BACK TO' : n > 1 ? `DAILY    DAY ${n}` : 'DAILY SHEET', x + m, y + h * 0.3, 10, o);
-  text(daily ? 'NORMAL' : twistOf().name, x + m, y + h * 0.68, 13, o);
+  const line = (t, at, px) => text(t, x + m, y + h * at, Math.min(px / sc, (w - 2 * m) / textW(t, 1)), o); // sized in screen pixels, like the button
+  line(daily ? 'BACK TO' : n > 1 ? `DAILY    DAY ${n}` : 'DAILY SHEET', 0.3, 10);
+  line(daily ? 'NORMAL' : twistOf().name, 0.68, 15);
 }
 function gameOver() {
   const f = clamp((deadT - 0.12) / 0.16, 0, 1); if (!f) return;
@@ -1239,7 +1240,7 @@ addEventListener('keydown', (e) => {
   if (go && e.target.tagName !== 'BUTTON') press();
 });
 // A mouse click must not leave focus on a button, or the next Space presses it instead of retrying.
-addEventListener('click', (e) => { if (e.detail) document.activeElement?.blur(); });
+addEventListener('click', (e) => { if (e.detail) document.activeElement?.closest('button')?.blur(); });
 addEventListener('keyup', (e) => keys.delete(e.code));
 const away = () => { keys.clear(); ptr.down = false; setPause(true); };
 addEventListener('blur', away);
