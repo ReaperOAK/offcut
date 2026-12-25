@@ -1100,7 +1100,7 @@ function hud() {
       for (let i = 0; i < sim.mods.tape; i++) { g.save(); g.translate(28 + i * 32, H - 28); circle(0, 0, 10); sticker('#d9c58a', 4); circle(0, 0, 4); g.fillStyle = INK; g.fill(); g.restore(); }
       if (save.runs > 1 && sim.phase === 'play') {
         const goal = goalNow(), have = Math.min(run[goal[1]], goal[2]), z = 1 + Math.min(1, goalPulse) * 0.35;
-        text(goal[0] + (goal[2] > 1 && goal[1] !== 'score' ? ` ${have}/${goal[2]}` : ''), W / 2, H - 22, 10.5 * z, { out: 0.8 });
+        text(goal[0] + (goal[2] > 1 && goal[1] !== 'score' ? ` ${have}/${goal[2]}` : ''), W / 2, H - 22 - (paused && !$('skins').hidden ? ($('skins').offsetHeight + 14) / sc : 0), 10.5 * z, { out: 0.8 }); // clear of the colour dots
       }
       if (sim.phase === 'pick') text('CUT ONE OUT', W / 2, W > H ? H / 2 - 100 : top + 100, 20, { out: 0.8 });
     }
@@ -1289,8 +1289,11 @@ addEventListener('keydown', (e) => {
 // A mouse click must not leave focus on a button, or the next Space presses it instead of retrying.
 addEventListener('click', (e) => { if (e.detail) document.activeElement?.closest('button')?.blur(); });
 addEventListener('keyup', (e) => keys.delete(e.code));
-const away = () => { keys.clear(); ptr.down = false; setPause(true); };
-addEventListener('blur', away);
+let awayAt = 0, held = false; // held: the portal itself asks for a pause
+const away = () => { if (!paused) awayAt = performance.now(); keys.clear(); ptr.down = false; setPause(true); };
+// A closing ad takes the focus away for a few milliseconds. That must not leave a fresh run on the pause screen.
+const back = () => { if (paused && !held && document.hasFocus() && performance.now() - awayAt < 300) setPause(false); };
+addEventListener('blur', away); addEventListener('focus', back);
 document.addEventListener('visibilitychange', () => { if (document.hidden) { away(); if (au.ctx) au.ctx.suspend(); } else if (au.ctx) au.ctx.resume(); });
 addEventListener('resize', fit);
 
@@ -1343,7 +1346,7 @@ function tick(dt) {
 }
 ptr.mouse = !matchMedia('(pointer: coarse)').matches;
 fit(); toTitle();
-if (host) host.start({ sound: (on) => { au.host = on; if (au.master) au.master.gain.value = volume(); }, pause: () => setPause(true) }).then(async (d) => { Object.assign(save, d); await loadSounds(host.progress).catch(() => {}); host.progress?.(100); ui(); requestAnimationFrame(frame); requestAnimationFrame(() => host.ready()); });
+if (host) host.start({ sound: (on) => { au.host = on; if (au.master) au.master.gain.value = volume(); }, pause: (on) => { held = on; if (on) away(); else back(); } }).then(async (d) => { Object.assign(save, d); await loadSounds(host.progress).catch(() => {}); host.progress?.(100); ui(); requestAnimationFrame(frame); requestAnimationFrame(() => host.ready()); });
 else requestAnimationFrame(frame);
 // Read-only hook for the browser test.
 window.__offcut = { get sim() { return sim; }, get state() { return state; }, get paused() { return paused; }, get awake() { return awake; }, get deadT() { return deadT; }, get counts() { return { bits: bits.length, holes: holes.length, pops: pops.length, blots: blots.length }; }, get scale() { return sc; }, audio: au };

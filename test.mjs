@@ -91,7 +91,8 @@ const until = (p, f, t = 25000) => p.waitForFunction(`(()=>{const o=window.__off
   const loud = await rms(); await p.keyboard.press('m'); await p.waitForTimeout(200); const quiet = await rms(); await p.keyboard.press('m');
   assert(loud > 0.02 && quiet < 0.001, `sound ${loud} muted ${quiet}`);
   await p.keyboard.press('p'); const t0 = await get(p, 's.t'); await p.waitForTimeout(250); assert.equal(await get(p, 's.t'), t0, 'pause freezes'); await p.keyboard.press('p');
-  await p.evaluate(() => window.dispatchEvent(new Event('blur'))); assert.equal(await get(p, 'o.paused'), true); await p.mouse.click(640, 360); assert.equal(await get(p, 'o.paused'), false);
+  await p.evaluate(() => window.dispatchEvent(new Event('blur'))); assert.equal(await get(p, 'o.paused'), true); await p.waitForTimeout(400); await p.evaluate(() => window.dispatchEvent(new Event('focus'))); assert.equal(await get(p, 'o.paused'), true, 'coming back waits for a click'); await p.mouse.click(640, 360); assert.equal(await get(p, 'o.paused'), false);
+  await p.evaluate(() => { window.dispatchEvent(new Event('blur')); window.dispatchEvent(new Event('focus')); }); assert.equal(await get(p, 'o.paused'), false, 'a focus blink does not pause');
   await p.setViewportSize({ width: 600, height: 900 }); await p.waitForTimeout(100); assert(await get(p, 's.p.x>0&&s.p.x<s.W&&s.p.y>0&&s.p.y<s.H')); await p.setViewportSize({ width: 1280, height: 720 });
   const waits = [];
   for (let i = 0; i < 3; i++) {
@@ -153,6 +154,9 @@ const until = (p, f, t = 25000) => p.waitForFunction(`(()=>{const o=window.__off
   const [log, kept, own] = await p.evaluate(() => [window.log, window.kept, localStorage['offcut.v1']]);
   assert.deepEqual(log, ['ready', true, false, true, false, 'ad', true]); assert(kept.best >= 4242); assert.equal(own, undefined);
   await die(); await p.evaluate(() => { offcutHost.between = offcutHost.reward = () => Promise.reject(Error('ad broke')); }); await p.keyboard.press('Space'); await p.waitForTimeout(80); assert.equal(await get(p, 'o.state'), 'play', 'a broken ad never blocks a retry');
+  // an ad that closes: the portal pauses, focus blinks, both come back at once and play goes on; a real portal pause stays
+  await p.evaluate(() => { hooks.pause(true); dispatchEvent(new Event('blur')); hooks.pause(false); dispatchEvent(new Event('focus')); }); assert.equal(await get(p, 'o.paused'), false);
+  await p.evaluate(() => { hooks.pause(true); dispatchEvent(new Event('focus')); }); assert.equal(await get(p, 'o.paused'), true); await p.keyboard.press('KeyP');
   console.log('portal hooks ok');
 }
 // ink that walks into an open hole falls out of the page and counts

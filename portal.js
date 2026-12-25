@@ -19,7 +19,7 @@
       if (!ok) return {};
       sound(b.platform.isAudioEnabled !== false);
       b.platform.on(b.EVENT_NAME.AUDIO_STATE_CHANGED, (v) => sound(!!v));
-      b.platform.on(b.EVENT_NAME.PAUSE_STATE_CHANGED, (v) => v && pause());
+      b.platform.on(b.EVENT_NAME.PAUSE_STATE_CHANGED, (v) => pause(!!v));
       try {
         const d = await b.storage.get([KEY]), raw = Array.isArray(d) ? d[0] : d?.[KEY];
         return (typeof raw === 'string' ? JSON.parse(raw) : raw) ?? {};
