@@ -1,5 +1,6 @@
-// Offcut leaderboard and feedback: one Cloudflare Worker, two D1 tables. Scores hold a random player id, three initials
-// and a score. Feedback holds a mood, what the player typed and a few numbers about their play. No IP address is stored.
+// Offcut leaderboard, feedback and run counts: one Cloudflare Worker, three D1 tables. Scores hold a random player id, three initials
+// and a score. Feedback holds a mood, what the player typed and a few numbers about their play. Runs hold how one run went,
+// with nothing that says who played it. No IP address is stored.
 // shortcut: scores are checked for plausibility, not proven; replay the inputs on the server if cheating becomes a problem.
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'GET,POST', 'access-control-allow-headers': 'content-type', 'access-control-max-age': '86400' };
 const reply = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...CORS, 'content-type': 'application/json', 'cache-control': 'no-store' } });
@@ -20,6 +21,10 @@ export function validRun(r, now) {
 export function validFeedback(r) {
   return !!r && typeof r === 'object' && [1, 2, 3].includes(r.mood) && typeof r.text === 'string' && r.text.length <= 400
     && whole(r.runs, 1e6) && whole(r.best, 5e6) && whole(r.sheet, 200) && ['mouse', 'touch'].includes(r.input);
+}
+export function validLog(r) {
+  return !!r && typeof r === 'object' && whole(r.run, 1e6) && Number.isFinite(r.time) && r.time >= 0 && r.time < 7200 && whole(r.score, 5e6)
+    && whole(r.cut, 80) && whole(r.sheet, 200) && typeof r.daily === 'boolean' && ['mouse', 'touch'].includes(r.input);
 }
 const top = async (db, board) => (await db.prepare('SELECT name, score FROM scores WHERE board = ? ORDER BY score DESC, at LIMIT 10').bind(board).all()).results;
 // Counting stops at 1000, so one busy board cannot use up the daily read allowance.
@@ -53,6 +58,14 @@ export default {
         if (!validFeedback(r)) return reply({ error: 'bad feedback' }, 400);
         await env.DB.prepare('INSERT INTO feedback (mood, text, runs, best, sheet, input, at) VALUES (?, ?, ?, ?, ?, ?, ?)')
           .bind(r.mood, r.text.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim(), r.runs, r.best, r.sheet, r.input, now).run();
+        return reply({ ok: true });
+      }
+      if (request.method === 'POST' && url.pathname === '/run') {
+        const text = await request.text(); let r;
+        try { r = text.length < 500 && JSON.parse(text); } catch {}
+        if (!validLog(r)) return reply({ error: 'bad run' }, 400);
+        await env.DB.prepare('INSERT INTO runs (run, time, score, cut, sheet, daily, input, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+          .bind(r.run, r.time, r.score, r.cut, r.sheet, +r.daily, r.input, now).run();
         return reply({ ok: true });
       }
       return reply({ error: 'not found' }, 404);

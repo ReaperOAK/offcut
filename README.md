@@ -16,9 +16,11 @@ A portal build defines `window.offcutHost` (see `portal.js`) for saves, ads and 
 
 ## Leaderboard and feedback
 
-`leaderboard/` holds one Cloudflare Worker and a D1 database for the leaderboard and player feedback. Scores keep a random player id, three initials and a score. Feedback keeps a mood, the message and a few play numbers. No IP address is stored.
-`node leaderboard/test.mjs` tests it, `node leaderboard/dev.mjs` runs it locally. The game shows the leaderboard and feedback buttons only when `BOARD_URL` in `index.html` is set.
+`leaderboard/` holds one Cloudflare Worker and a D1 database for the leaderboard, player feedback and anonymous run counts. Scores keep a random player id, three initials and a score. Feedback keeps a mood, the message and a few play numbers. Runs keep the run number, length and score, with no player id. No IP address is stored.
+`node leaderboard/test.mjs` tests it, `node leaderboard/dev.mjs` runs it locally. Only the public page talks to the live server (`BOARD_URL` in `index.html`); elsewhere the leaderboard and feedback buttons stay hidden.
 
-To deploy, from `leaderboard/`: `npx wrangler login`, `npx wrangler d1 create offcut-board`, put the printed `database_id` in `wrangler.toml`, `npx wrangler d1 execute offcut-board --remote --file=schema.sql`, `npx wrangler deploy`. The Worker has no public address by default: add a custom domain to `wrangler.toml` (or set `workers_dev = true`), then set `BOARD_URL` to it. Avoid `pages.dev` addresses: some Indian networks block them.
+To deploy, from `leaderboard/`: `npx wrangler login`, `npx wrangler d1 create offcut-board`, put the printed `database_id` in `wrangler.toml`, `npx wrangler d1 execute offcut-board --remote --file=schema.sql`, `npx wrangler deploy`. Its public address is the custom domain in `wrangler.toml`; use your own there and in `BOARD_URL`. Avoid `pages.dev` addresses: some Indian networks block them.
 
 To read feedback: `npx wrangler d1 execute offcut-board --remote --command "SELECT * FROM feedback ORDER BY at DESC"`
+
+To see how many players come back for another run: `npx wrangler d1 execute offcut-board --remote --command "SELECT run, count(*) AS players, round(avg(time)) AS seconds FROM runs GROUP BY run ORDER BY run"`

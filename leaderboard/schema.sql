@@ -16,3 +16,13 @@ CREATE TABLE IF NOT EXISTS feedback (
   input TEXT NOT NULL,
   at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS runs (
+  run INTEGER NOT NULL, -- how many runs this browser has started, this one included
+  time REAL NOT NULL,
+  score INTEGER NOT NULL,
+  cut INTEGER NOT NULL,
+  sheet INTEGER NOT NULL,
+  daily INTEGER NOT NULL,
+  input TEXT NOT NULL,
+  at INTEGER NOT NULL
+);

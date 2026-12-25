@@ -20,6 +20,9 @@ const say = async (o) => (await fetch(s.url + '/feedback', { method: 'POST', bod
 assert.equal(await say({ text: "it's <b>good</b>\n'); DROP TABLE scores;--" }), 200); assert.equal(await say({ text: '' }), 200);
 const kept = (await s.env.DB.prepare('SELECT mood, text FROM feedback').all()).results; assert.equal(kept.length, 2); assert.equal(kept[0].text, "it's <b>good</b> '); DROP TABLE scores;--"); assert((await get('all'))[1].top.length);
 for (const bad of [{ mood: 4 }, { text: 'x'.repeat(401) }, { text: 5 }, { runs: -1 }, { input: 'x' }]) assert.equal(await say(bad), 400);
+const ran = async (o) => (await fetch(s.url + '/run', { method: 'POST', body: JSON.stringify({ run: 1, time: 12.5, score: 0, cut: 0, sheet: 1, daily: false, input: 'mouse', ...o }) })).status;
+assert.equal(await ran({}), 200); assert.equal((await s.env.DB.prepare('SELECT run, time, daily FROM runs').first()).time, 12.5);
+for (const bad of [{ run: -1 }, { time: 'x' }, { daily: 1 }, { input: 'pen' }, { cut: 900 }]) assert.equal(await ran(bad), 400);
 open = false; assert.equal((await get('all'))[0], 429); open = true;
 s.env.DB = { prepare: () => { throw Error('test: database down'); } }; assert.equal((await get('all'))[0], 500);
 s.close(); console.log('leaderboard ok');

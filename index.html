@@ -543,8 +543,8 @@ const host = window.offcutHost;
 if (!host) try { Object.assign(save, JSON.parse(localStorage.getItem(KEY)) || {}); } catch {}
 const store = () => { if (host) host.save(save); else try { localStorage.setItem(KEY, JSON.stringify(save)); } catch {} };
 
-// Leaderboard server (leaderboard/worker.js). Empty means no leaderboard, and the button stays hidden.
-const BOARD_URL = window.offcutBoard ?? '';
+// Leaderboard server (leaderboard/worker.js). Empty means no leaderboard, and the button stays hidden: only the public page talks to it.
+const BOARD_URL = window.offcutBoard ?? (location.hostname === 'reaperoak.github.io' ? 'https://offcut.owaiskhan.website' : '');
 let boardTab = 'all';
 async function callBoard(path, body) {
   const res = await fetch(BOARD_URL + path, { signal: AbortSignal.timeout(8000), ...(body && { method: 'POST', body: JSON.stringify(body) }) });
@@ -558,6 +558,11 @@ async function submit() {
   const mine = card, run = { board: daily ? save.day : 'all', id: save.id, name: save.name || 'NEW', score: card.s, cut: sim.bestCut, sheet: sim.stage, time: sim.t };
   save.sent = { ...save.sent, [daily ? 'day' : 'all']: run }; store(); // kept so that signing later can put a name on it
   try { const got = await callBoard('/score', run); mine.place = got.rank; if (card === mine) $('say').textContent += ` Rank ${got.rank}.`; } catch {}
+}
+// Anonymous: run number and how it went, no player id. Shows whether people press retry.
+function logRun() {
+  if (!BOARD_URL || host) return;
+  callBoard('/run', { run: save.runs, time: sim.t, score: sim.score, cut: sim.bestCut, sheet: sim.stage, daily: !!daily, input: ptr.mouse ? 'mouse' : 'touch' }).catch(() => {});
 }
 async function sendFeedback() {
   const mood = +$('talk').querySelector('[name=mood]:checked')?.value; if (!mood) { $('thanks').textContent = 'Pick a face first.'; return; }
@@ -881,7 +886,7 @@ function die(e) {
   card = { s, isBest, rank: rankOf(s), up: rankOf(save.best) > was, prev: startBest, best: Math.max(old, s) };
   $('say').textContent = `Score ${s}. Best ${card.best}. Biggest cut ${sim.bestCut}. Press space to go again.`;
   if (isBest && s) setTimeout(SFX.best, 380);
-  submit();
+  submit(); logRun();
   ui();
 }
 
@@ -1228,7 +1233,7 @@ addEventListener('keydown', (e) => {
   if (/^Arrow|Space/.test(e.code) && e.target.tagName !== 'BUTTON') e.preventDefault();
   if (e.repeat) return;
   if (e.code === 'KeyM') return setMute();
-  if (e.code === 'KeyP' || e.code === 'Escape') return setPause(!paused);
+  if (e.code === 'KeyP' || (e.code === 'Escape' && !host)) return setPause(!paused);
   const move = /^Arrow|^Key[WASD]$/.test(e.code), go = /^(Space|Enter|KeyR)$/.test(e.code);
   if (move) { keys.add(e.code); if (state === 'title' && !awake) press(); }
   if (go && e.target.tagName !== 'BUTTON') press();
