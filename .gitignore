@@ -3,3 +3,4 @@ dist-*/
 *.mp4
 .wrangler/
 node_modules/
+covers/shot-*.png
