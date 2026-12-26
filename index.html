@@ -170,33 +170,6 @@ function inPoly(p, poly, margin) {
 }
 
 const quotaOf = (stage) => [5, 10, 16][stage - 1] ?? 2 + 6 * stage; // short first sheets: real players rarely lasted eight catches
-// Touch steering: the scissors follow the line a finger draws, however fast it is drawn. With a stick, a quick circle only
-// made them spin on the spot: 29 of 51 real touch runs ended without one cut.
-function makePen() {
-  let path = [], end = null, dir = [0, 0], idle = 0, fresh = true;
-  const near = (q, p) => Math.hypot(q.x - p.x, q.y - p.y) < 14;
-  return {
-    get path() { return path; },
-    start() { fresh = true; }, // the next movement replaces what is left of the old line
-    reset() { path = []; end = null; dir = [0, 0]; fresh = true; },
-    move(dx, dy, p, W, H) {
-      if (fresh) path = [];
-      if (fresh || !end) end = p;
-      fresh = false; idle = 0;
-      path.push(end = { x: clamp(end.x + dx, 13, W - 13), y: clamp(end.y + dy, 13, H - 13) });
-      for (let i = path.length - 1, len = 0; i > 0; i--) if ((len += Math.hypot(path[i].x - path[i - 1].x, path[i].y - path[i - 1].y)) > 300) { path.splice(0, i); break; } // never far behind the finger
-    },
-    steer(p, dt, down) { // at the end of the line a resting finger keeps them gliding, a lifted one stops them
-      idle += dt;
-      while (path.length > 1 && near(path[0], p)) path.shift();
-      if (path.length === 1 && (idle > 0.1 || !down) && near(end, p)) { path = []; end = null; }
-      if (!path.length) return down ? dir : [0, 0];
-      const dx = path[0].x - p.x, dy = path[0].y - p.y, d = Math.hypot(dx, dy), k = path.length > 1 ? d : Math.max(d, 14);
-      if (d > 1) dir = [dx / d, dy / d];
-      return [dx / (k || 1), dy / (k || 1)];
-    },
-  };
-}
 function createSim({ W, H, seed = 1, title = false, x, y, pool = Object.keys(UPGRADES), twist = {}, lesson = false }) {
   const rand = makeRng(seed), deal = makeRng(seed ^ 0x5bd1e995); // upgrades have their own dice: a daily deals everyone the same hand
   const s = {
@@ -791,7 +764,7 @@ const comma = (n) => Math.round(n).toString().replace(/\B(?=(\d{3})+$)/g, ',');
 let W, H, sc, dpr, sim, state = 'title', paused = false, awake = false, awakeT = 0, shown = 0, bestSeen = false, startBest = 0;
 let holes = [], sheet = null, bits = [], pops = [], blots = [], shake = 0, shX = 0, shY = 0, stop = 0, slow = 0, resumeT = 1, flash = 0, punch = 0, deadT = 0, open = 0, snipAt = 0, vt = 0, card = null, near = null, hush = 0, daily = false, run = {}, goalPulse = 0, busy = false, falls = [];
 const ptr = { x: 0, y: 0, mouse: true, seen: false, down: false, ax: 0, ay: 0, id: null };
-const keys = new Set(), pen = makePen();
+const keys = new Set();
 
 function fit() {
   dpr = Math.min(2, devicePixelRatio || 1);
@@ -830,7 +803,7 @@ function begin(from) {
   if (from) sim.p.a = from.a;
   state = 'play'; paused = false; shown = 0; bestSeen = false; startBest = daily ? save.dayBest : save.best;
   holes = from ? holes : []; sheet = null; bits = []; pops = []; blots = []; falls = []; card = null;
-  pen.reset(); shake = stop = slow = flash = punch = deadT = hush = 0; resumeT = 1; snipAt = 0; near = null;
+  shake = stop = slow = flash = punch = deadT = hush = 0; resumeT = 1; snipAt = 0; near = null;
   save.runs++;
   store(); SFX.go(); ui(); host?.playing(true);
   if (daily) { pop(twistOf().name, W / 2, H * 0.24, 28, { fill: RED, life: 2.2 }); pop(twistOf().does, W / 2, H * 0.24 + 32, 12, { life: 2.2 }); }
@@ -845,7 +818,7 @@ async function revive() {
   if (busy) return;
   busy = true; const ok = await host.reward().catch(() => false); busy = false;
   if (!ok || state !== 'dead' || !sim.revive()) return;
-  state = 'play'; card = null; resumeT = 0.15; slow = 0; host.playing(true); ui(); ptr.seen = false; pen.reset();
+  state = 'play'; card = null; resumeT = 0.15; slow = 0; host.playing(true); ui(); ptr.seen = false;
 }
 function checkGoal() {
   run.stage = sim.stage; run.score = sim.score; run.chain = sim.bestChain; run.cut = sim.bestCut;
@@ -857,7 +830,7 @@ function checkGoal() {
 function toTitle() { sim = createSim({ W, H, title: true, x: W / 2, y: H * 0.41 }); state = 'title'; ui(); }
 function setPause(on) {
   if (state !== 'play' || on === paused) return;
-  paused = on; pen.reset(); resumeT = on ? 1 : 0.15; SFX.tap(); ui(); host?.playing(!on);
+  paused = on; resumeT = on ? 1 : 0.15; SFX.tap(); ui(); host?.playing(!on);
 }
 function ui() {
   $('pause').hidden = state !== 'play';
@@ -1206,14 +1179,10 @@ function draw() {
     for (const o of sheet.items) enemy(o, o.x, o.y, true); g.restore();
   }
   if (state === 'title') title();
-  if (!ptr.mouse && pen.path.length && state !== 'dead') { // the line still to be cut
-    const q = lerpP(); g.beginPath(); g.moveTo(q.x, q.y); for (const o of pen.path) g.lineTo(o.x, o.y);
-    g.lineCap = g.lineJoin = 'round'; g.lineWidth = 3.5; g.strokeStyle = 'rgba(23,20,32,.4)'; g.setLineDash([1, 9]); g.stroke(); g.setLineDash([]);
-  }
   trail();
   for (const q of sim.stickers) if (!(state === 'title' && !awake)) badge(q, q.x, q.y);
   const first = state === 'play' && (sim.lesson || (save.runs <= 3 && !(sim.bestCut > 1) && sim.t < 14)) && sim.enemies.filter((e) => e.born <= 0.2);
-  if (first && first.length) { const cx = first.reduce((a, e) => a + e.x, 0) / first.length, cy = first.reduce((a, e) => a + e.y, 0) / first.length; if (first.every((e) => Math.hypot(e.x - cx, e.y - cy) < 60)) { guide(cx, cy, 64); if (sim.lesson && (!save.learned || save.miss)) { ghost(cx, cy, 64); text(!ptr.mouse && !usingKeys && sim.p.dist < 60 ? 'DRAG A LOOP' : 'LOOP AROUND THEM', cx, cy + (cy > H - 130 ? -96 : 96), 15, { out: 0.8 }); } } }
+  if (first && first.length) { const cx = first.reduce((a, e) => a + e.x, 0) / first.length, cy = first.reduce((a, e) => a + e.y, 0) / first.length; if (first.every((e) => Math.hypot(e.x - cx, e.y - cy) < 60)) { guide(cx, cy, 64); if (sim.lesson && (!save.learned || save.miss)) { ghost(cx, cy, 64); text(!ptr.mouse && !usingKeys && sim.p.dist < 60 ? 'HOLD AND DRAG' : 'LOOP AROUND THEM', cx, cy + (cy > H - 130 ? -96 : 96), 15, { out: 0.8 }); } } }
   for (const e of [...sim.enemies].sort((a, b) => (b.born > 0) - (a.born > 0) || a.y - b.y)) enemy(e, e.px + (e.x - e.px) * alpha, e.py + (e.y - e.py) * alpha);
   for (const b of sim.shots) { g.save(); g.translate(b.x, b.y); g.rotate(vt * 20); g.fillStyle = [RED, GOLD, COBALT][(b.t * 30) % 3 | 0]; g.fillRect(-5, -3, 10, 6); g.restore(); }
   const p = lerpP();
@@ -1234,6 +1203,7 @@ function draw() {
   if (state === 'dead') gameOver();
   if (!$('daily').hidden) dailyTag();
   if (ptr.mouse && ptr.seen) { g.strokeStyle = WHITE; g.lineWidth = 5; circle(ptr.x / sc, ptr.y / sc, 6); g.stroke(); g.strokeStyle = INK; g.lineWidth = 2.5; g.stroke(); }
+  if (!ptr.mouse && ptr.down && state !== 'dead') { g.strokeStyle = 'rgba(23,20,32,.22)'; g.lineWidth = 3; circle(ptr.ax / sc, ptr.ay / sc, 40); g.stroke(); g.fillStyle = 'rgba(23,20,32,.18)'; circle(ptr.x / sc, ptr.y / sc, 14); g.fill(); }
 }
 
 /* ---------- input ---------- */
@@ -1243,7 +1213,7 @@ function steer() {
   if (x || y) { usingKeys = true; const d = Math.hypot(x, y); return [x / d, y / d]; }
   if (usingKeys) return [0, 0];
   if (ptr.mouse) { if (!ptr.seen) return [0, 0]; x = (ptr.x / sc - sim.p.x) / 40; y = (ptr.y / sc - sim.p.y) / 40; }
-  else return pen.steer(sim.p, DT, ptr.down);
+  else { if (!ptr.down) return [0, 0]; x = (ptr.x - ptr.ax) / (30 * sc); y = (ptr.y - ptr.ay) / (30 * sc); }
   const d = Math.hypot(x, y);
   return d < 0.12 ? [0, 0] : d > 1 ? [x / d, y / d] : [x, y];
 }
@@ -1262,15 +1232,15 @@ cv.addEventListener('pointerdown', (e) => {
   e.preventDefault(); usingKeys = false; ptr.mouse = e.pointerType === 'mouse'; ptr.seen = true;
   if (document.activeElement === $('name')) { $('name').blur(); if (!ptr.mouse) return; } // a tap outside only puts the phone keyboard away
   if (!ptr.mouse) { if (ptr.down && ptr.id !== e.pointerId) return; try { cv.setPointerCapture(e.pointerId); } catch {} }
-  Object.assign(ptr, { x: e.clientX, y: e.clientY, ax: e.clientX, ay: e.clientY, down: true, id: e.pointerId }); pen.start();
+  Object.assign(ptr, { x: e.clientX, y: e.clientY, ax: e.clientX, ay: e.clientY, down: true, id: e.pointerId });
   press(e.clientX, e.clientY);
 });
 addEventListener('pointermove', (e) => {
   if (e.pointerType === 'mouse') { if (Math.abs(e.movementX) + Math.abs(e.movementY) > 0 || !ptr.seen) usingKeys = false; Object.assign(ptr, { mouse: true, seen: true, x: e.clientX, y: e.clientY }); return; }
   if (e.pointerId !== ptr.id) return;
   ptr.x = e.clientX; ptr.y = e.clientY;
-  const dx = ptr.x - ptr.ax, dy = ptr.y - ptr.ay;
-  if (Math.hypot(dx, dy) > 5) { pen.move(dx / sc, dy / sc, sim.p, W, H); ptr.ax = ptr.x; ptr.ay = ptr.y; }
+  const dx = ptr.x - ptr.ax, dy = ptr.y - ptr.ay, d = Math.hypot(dx, dy), max = 46 * sc; // the stick follows the thumb
+  if (d > max) { ptr.ax += dx * (1 - max / d); ptr.ay += dy * (1 - max / d); }
 });
 const lift = (e) => { if (e.pointerId === ptr.id) ptr.down = false; if (au.ctx) wakeAudio(); };
 addEventListener('pointerup', lift); addEventListener('pointercancel', lift);
