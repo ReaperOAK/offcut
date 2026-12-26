@@ -28,6 +28,12 @@ export function validLog(r) {
   return !!r && typeof r === 'object' && whole(r.run, 1e6) && Number.isFinite(r.time) && r.time >= 0 && r.time < 7200 && whole(r.score, 5e6)
     && whole(r.cut, 80) && whole(r.sheet, 200) && typeof r.daily === 'boolean' && ['mouse', 'touch'].includes(r.input);
 }
+// The other games of the same maker use one box for all: a mood, the player's words and a few numbers about their play.
+const GAMES = new Set(['sametime', 'badpress', 'orbit']);
+export function validNote(r, said) {
+  return !!r && typeof r === 'object' && GAMES.has(r.game) && !!r.info && typeof r.info === 'object' && !Array.isArray(r.info) && JSON.stringify(r.info).length <= 700
+    && Object.values(r.info).every((v) => typeof v === 'number' || (typeof v === 'string' && v.length <= 40)) && (!said || ([1, 2, 3].includes(r.mood) && typeof r.text === 'string' && r.text.length <= 600));
+}
 // NEW means no name given. Four characters of the id tell those players apart; the other 28 stay private.
 const top = async (db, board) => (await db.prepare("SELECT CASE name WHEN 'NEW' THEN 'Cutter ' || upper(substr(id, 1, 4)) ELSE name END AS name, score FROM scores WHERE board = ? ORDER BY score DESC, at LIMIT 10").bind(board).all()).results;
 // Counting stops at 1000, so one busy board cannot use up the daily read allowance.
@@ -69,6 +75,16 @@ export default {
         if (!validLog(r)) return reply({ error: 'bad run' }, 400);
         await env.DB.prepare('INSERT INTO runs (run, time, score, cut, sheet, daily, input, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
           .bind(r.run, r.time, r.score, r.cut, r.sheet, +r.daily, r.input, now).run();
+        return reply({ ok: true });
+      }
+      if (request.method === 'POST' && (url.pathname === '/say' || url.pathname === '/log')) {
+        const said = url.pathname === '/say';
+        if (said && !(await env.LIMIT.limit({ key: 'feedback ' + ip, delta: 10 })).success) return reply({ error: 'slow down' }, 429);
+        const text = await request.text(); let r;
+        try { r = text.length < 4000 && JSON.parse(text); } catch {}
+        if (!validNote(r, said)) return reply({ error: 'bad note' }, 400);
+        if (said) await env.DB.prepare('INSERT INTO said (game, mood, text, info, at) VALUES (?, ?, ?, ?, ?)').bind(r.game, r.mood, r.text.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim(), JSON.stringify(r.info), now).run();
+        else await env.DB.prepare('INSERT INTO plays (game, info, at) VALUES (?, ?, ?)').bind(r.game, JSON.stringify(r.info), now).run();
         return reply({ ok: true });
       }
       return reply({ error: 'not found' }, 404);

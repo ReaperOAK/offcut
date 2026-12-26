@@ -26,3 +26,17 @@ CREATE TABLE IF NOT EXISTS runs (
   input TEXT NOT NULL,
   at INTEGER NOT NULL
 );
+
+-- The other games: one feedback box and one play log for all of them. info is a small JSON object of numbers and short words.
+CREATE TABLE IF NOT EXISTS said (
+  game TEXT NOT NULL,
+  mood INTEGER NOT NULL, -- 1 bored, 2 fine, 3 one more go
+  text TEXT NOT NULL,
+  info TEXT NOT NULL,
+  at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS plays (
+  game TEXT NOT NULL,
+  info TEXT NOT NULL,
+  at INTEGER NOT NULL
+);

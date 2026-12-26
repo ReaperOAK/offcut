@@ -24,6 +24,9 @@ for (const bad of [{ mood: 4 }, { text: 'x'.repeat(401) }, { text: 5 }, { runs: 
 const ran = async (o) => (await fetch(s.url + '/run', { method: 'POST', body: JSON.stringify({ run: 1, time: 12.5, score: 0, cut: 0, sheet: 1, daily: false, input: 'mouse', ...o }) })).status;
 assert.equal(await ran({}), 200); assert.equal((await s.env.DB.prepare('SELECT run, time, daily FROM runs').first()).time, 12.5);
 for (const bad of [{ run: -1 }, { time: 'x' }, { daily: 1 }, { input: 'pen' }, { cut: 900 }]) assert.equal(await ran(bad), 400);
+const note = async (path, o) => (await fetch(s.url + path, { method: 'POST', body: JSON.stringify({ game: 'sametime', mood: 2, text: 'ok', info: { night: 3, input: 'touch' }, ...o }) })).status;
+assert.equal(await note('/say', {}), 200); assert.equal(await note('/log', { mood: undefined }), 200); assert.equal((await s.env.DB.prepare('SELECT info FROM said').first()).info, '{"night":3,"input":"touch"}'); assert.equal((await s.env.DB.prepare('SELECT count(*) AS n FROM plays').first()).n, 1);
+for (const bad of [{ game: 'x' }, { mood: 0 }, { text: 'x'.repeat(601) }, { info: null }, { info: [1] }, { info: { a: {} } }, { info: { a: 'x'.repeat(41) } }]) assert.equal(await note('/say', bad), 400, JSON.stringify(bad));
 open = false; assert.equal((await get('all'))[0], 429); open = true;
 s.env.DB = { prepare: () => { throw Error('test: database down'); } }; assert.equal((await get('all'))[0], 500);
 s.close(); console.log('leaderboard ok');
