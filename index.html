@@ -201,7 +201,7 @@ function createSim({ W, H, seed = 1, title = false, x, y, pool = Object.keys(UPG
   const rand = makeRng(seed), deal = makeRng(seed ^ 0x5bd1e995); // upgrades have their own dice: a daily deals everyone the same hand
   const s = {
     W, H, phase: title ? 'title' : 'play', t: 0, stageT: 0, stage: 1, got: 0, quota: quotaOf(1),
-    score: 0, chain: 1, chainT: 0, bestCut: 0, bestChain: 1, invuln: 0, cold: 0, killer: null, revived: false, lesson, // lesson: ink sits still and cannot hurt until the first catch
+    score: 0, chain: 1, chainT: 0, bestCut: 0, bestChain: 1, invuln: 0, cold: 0, killer: null, revived: false, nap: twist.nap || 0, lesson, // lesson: ink sits still and cannot hurt until the first catch
     p: { x: x ?? W / 2, y: y ?? H / 2, px: 0, py: 0, vx: 0, vy: 0, a: -Math.PI / 2, dist: 0 },
     trail: [], enemies: [], stickers: [], shots: [], holes: [], events: [],
     mods: { ...Object.fromEntries(Object.keys(UPGRADES).map((id) => [id, 0])), ...twist.mods },
@@ -414,6 +414,7 @@ function createSim({ W, H, seed = 1, title = false, x, y, pool = Object.keys(UPG
     }
     if (s.lesson) { e.age = Math.min(3, e.age + dt); e.vx = e.vy = 0; return; }
     e.age += dt; e.graze -= dt;
+    if (e.k === 'blot' && e.age < s.nap) { e.vx = e.vy = 0; return; } // new players: a cluster holds still long enough to loop it
     const dx = p.x - e.x, dy = p.y - e.y, d = Math.hypot(dx, dy) || 1;
     if (e.k === 'rock') {
       e.x += e.vx * dt; e.y += e.vy * dt; e.a += dt * 4;
@@ -823,8 +824,8 @@ const paperI = () => (sim.stage - 1 + (sim.phase === 'pick' ? 1 : 0)) % 6;
 
 function begin(from) {
   if (daily && save.day !== dayKey()) { save.streak = streakNow() + 1; save.day = dayKey(); save.dayBest = 0; }
-  // New players: ink waits until the first catch. Until they score well, less and slower ink, and spare lives.
-  sim = createSim({ W, H, pool: pool(), seed: daily ? Date.parse(dayKey()) / 864e5 : (Math.random() * 2 ** 32) >>> 0, twist: daily ? twistOf() : save.best < 500 ? { ink: 0.7, spawn: 0.65, mods: { tape: 2 } } : save.best < 3000 ? { ink: 0.85, spawn: 0.8, mods: { tape: 1 } } : undefined, ...(from ? { x: from.x, y: from.y } : {}), lesson: !daily && !save.learned && save.best < 300 });
+  // Until they score well: ink waits until the first catch, then comes slower, in smaller numbers and after a nap, and there are spare lives.
+  sim = createSim({ W, H, pool: pool(), seed: daily ? Date.parse(dayKey()) / 864e5 : (Math.random() * 2 ** 32) >>> 0, twist: daily ? twistOf() : save.best < 500 ? { ink: 0.7, spawn: 0.65, nap: 3, mods: { tape: 2 } } : save.best < 3000 ? { ink: 0.85, spawn: 0.8, nap: 1.5, mods: { tape: 1 } } : undefined, ...(from ? { x: from.x, y: from.y } : {}), lesson: !daily && save.best < 3000 });
   run = { cut: 0, stage: 1, star: 0, chain: 1, graze: 0, staple: 0, angry: 0, score: 0, rock: 0, boss: 0, fall: 0 }; goalPulse = 2.5;
   if (from) sim.p.a = from.a;
   state = 'play'; paused = false; shown = 0; bestSeen = false; startBest = daily ? save.dayBest : save.best;
@@ -944,7 +945,7 @@ function die(e) {
   host?.playing(false);
   const s = sim.score, old = daily ? save.dayBest : save.best, isBest = s > old, was = rankOf(save.best);
   if (daily) save.dayBest = Math.max(old, s); else save.best = Math.max(old, s);
-  save.cut = Math.max(save.cut, sim.bestCut); store();
+  save.cut = Math.max(save.cut, sim.bestCut); save.miss = !sim.bestCut; store();
   card = { s, isBest, rank: rankOf(s), up: rankOf(save.best) > was, prev: startBest, best: Math.max(old, s) };
   $('say').textContent = `Score ${s}. Best ${card.best}. Biggest cut ${sim.bestCut}. Press space to go again.`;
   if (isBest && s) setTimeout(SFX.best, 380);
@@ -954,9 +955,10 @@ function die(e) {
 
 /* ---------- drawing ---------- */
 const circle = (x, y, r) => { g.beginPath(); g.arc(x, y, r, 0, TAU); };
-function eyes(x, y, r, dx, dy, mad, dizzy, scared) {
+function eyes(x, y, r, dx, dy, mad, dizzy, scared, shut) {
   for (const sx of [-1, 1]) {
     const ex = x + sx * r * 0.42;
+    if (shut && !dizzy && !scared) { g.strokeStyle = WHITE; g.lineCap = 'round'; g.lineWidth = r * 0.15; g.beginPath(); g.arc(ex, y - r * 0.08, r * 0.24, 0.35, Math.PI - 0.35); g.stroke(); continue; }
     if (dizzy) { g.strokeStyle = WHITE; g.lineWidth = r * 0.17; const k = r * 0.2; g.beginPath(); g.moveTo(ex - k, y - k); g.lineTo(ex + k, y + k); g.moveTo(ex + k, y - k); g.lineTo(ex - k, y + k); g.stroke(); continue; }
     g.fillStyle = WHITE; g.beginPath(); g.ellipse(ex, y, r * (scared ? 0.36 : 0.29), r * (scared ? 0.46 : 0.36), 0, 0, TAU); g.fill();
     g.fillStyle = INK; circle(ex + dx * r * 0.12, y + dy * r * 0.15, r * (scared ? 0.1 : 0.16)); g.fill();
@@ -1014,7 +1016,7 @@ function enemy(e, x, y, dizzy) {
   } else {
     const v = Math.hypot(e.vx, e.vy);
     g.save(); g.rotate(Math.atan2(e.vy, e.vx)); blobPath(r, iced ? e.id : vt, e.id, dizzy ? 0 : Math.min(0.16, v / 900)); sticker(iced ? '#3f7fa8' : e.angry ? RED : INK, e.k === 'big' ? 7 : 5); g.restore();
-    eyes(0, -r * 0.05, r * 0.95, dx, dy, e.angry && !scared, dizzy, scared);
+    eyes(0, -r * 0.05, r * 0.95, dx, dy, e.angry && !scared, dizzy, scared, e.k === 'blot' && e.age < sim.nap);
   }
   g.restore();
 }
@@ -1211,7 +1213,7 @@ function draw() {
   trail();
   for (const q of sim.stickers) if (!(state === 'title' && !awake)) badge(q, q.x, q.y);
   const first = state === 'play' && (sim.lesson || (save.runs <= 3 && !(sim.bestCut > 1) && sim.t < 14)) && sim.enemies.filter((e) => e.born <= 0.2);
-  if (first && first.length) { const cx = first.reduce((a, e) => a + e.x, 0) / first.length, cy = first.reduce((a, e) => a + e.y, 0) / first.length; if (first.every((e) => Math.hypot(e.x - cx, e.y - cy) < 60)) { guide(cx, cy, 64); if (sim.lesson) { ghost(cx, cy, 64); text(!ptr.mouse && !usingKeys && sim.p.dist < 60 ? 'DRAG A LOOP' : 'LOOP AROUND THEM', cx, cy + (cy > H - 130 ? -96 : 96), 15, { out: 0.8 }); } } }
+  if (first && first.length) { const cx = first.reduce((a, e) => a + e.x, 0) / first.length, cy = first.reduce((a, e) => a + e.y, 0) / first.length; if (first.every((e) => Math.hypot(e.x - cx, e.y - cy) < 60)) { guide(cx, cy, 64); if (sim.lesson && (!save.learned || save.miss)) { ghost(cx, cy, 64); text(!ptr.mouse && !usingKeys && sim.p.dist < 60 ? 'DRAG A LOOP' : 'LOOP AROUND THEM', cx, cy + (cy > H - 130 ? -96 : 96), 15, { out: 0.8 }); } } }
   for (const e of [...sim.enemies].sort((a, b) => (b.born > 0) - (a.born > 0) || a.y - b.y)) enemy(e, e.px + (e.x - e.px) * alpha, e.py + (e.y - e.py) * alpha);
   for (const b of sim.shots) { g.save(); g.translate(b.x, b.y); g.rotate(vt * 20); g.fillStyle = [RED, GOLD, COBALT][(b.t * 30) % 3 | 0]; g.fillRect(-5, -3, 10, 6); g.restore(); }
   const p = lerpP();

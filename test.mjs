@@ -51,6 +51,11 @@ const circle = (s, x, y, R, done) => { for (let i = 0; i < 1500 && !done(); i++)
   const cx = s.enemies.reduce((a, q) => a + q.x / 3, 0), cy = s.enemies.reduce((a, q) => a + q.y / 3, 0); assert(circle(s, cx, cy, 60, () => s.bestCut > 0)); assert.equal(s.lesson, false);
   s.invuln = 0; while (s.phase !== 'dead' && s.t < 90) s.step(DT, 0, 0); assert.equal(s.phase, 'dead', 'then it is a real game');
 }
+// new ink naps for new players, then chases
+{
+  const s = createSim({ W: 900, H: 510, twist: { nap: 3 } }), e = { k: 'blot', x: 100, y: 100, px: 100, py: 100, vx: 0, vy: 0, age: 0, born: 0, st: 0, stT: 1, a: 0, graze: 9, id: 1 }; s.enemies = [e]; s.invuln = 99;
+  for (let i = 0; i < 340; i++) s.step(DT, 0, 0); assert.equal(e.x, 100, 'still while it naps'); for (let i = 0; i < 100; i++) s.step(DT, 0, 0); assert(e.x > 100, 'then it comes');
+}
 // same seed deals the same first hand of upgrades however you play; locked ones never appear
 {
   const hand = (seed, x, pool) => { const s = createSim({ W: 900, H: 510, seed, x, pool }); for (let i = 0; i < x; i++) s.step(DT, 0, 0); s.got = 99; s.step(DT, 0, 0); assert.equal(s.phase, 'pick'); return s.stickers.map((k) => k.id).join(); };
@@ -71,7 +76,7 @@ const browser = await chromium.launch({ channel: 'msedge', args: ['--autoplay-po
 const errors = [];
 const open = async (opt) => { const c = await browser.newContext(opt), p = await c.newPage(); p.on('pageerror', (e) => errors.push(e.message)); p.on('console', (m) => m.type() === 'error' && errors.push(m.text())); await p.goto(url); return p; };
 const get = (p, f) => p.evaluate(`(()=>{const o=window.__offcut,s=o.sim;return ${f}})()`);
-const until = (p, f, t = 25000) => p.waitForFunction(`(()=>{const o=window.__offcut,s=o.sim;return ${f}})()`, null, { timeout: t, polling: 15 });
+const until = (p, f, t = 25000) => p.waitForFunction(`(()=>{const o=window.__offcut,s=o.sim;${f.includes("'dead'") ? 's.lesson=false;' : ''}return ${f}})()`, null, { timeout: t, polling: 15 });
 
 // a circle too wide to close still gets the player into the first lesson
 {
@@ -96,6 +101,8 @@ const until = (p, f, t = 25000) => p.waitForFunction(`(()=>{const o=window.__off
   const rms = () => p.evaluate(async () => { let m = 0; const d = new Float32Array(2048); for (let i = 0; i < 40; i++) { window.__an.getFloatTimeDomainData(d); m = Math.max(m, Math.sqrt(d.reduce((s, x) => s + x * x, 0) / 2048)); await new Promise((r) => setTimeout(r, 25)); } return m; });
   const loud = await rms(); await p.keyboard.press('m'); await p.waitForTimeout(200); const quiet = await rms(); await p.keyboard.press('m');
   assert(loud > 0.02 && quiet < 0.001, `sound ${loud} muted ${quiet}`);
+  // a run without a cut brings the waiting ink and the hint back; a good player starts straight away
+  assert.deepEqual(await p.evaluate(() => { const was = { ...save }, out = [], go = (d) => { Object.assign(save, d); begin(); out.push(sim.lesson, sim.nap); }; go({ best: 20 }); go({ best: 2999 }); go({ best: 3000 }); Object.assign(save, was); begin(); return out; }), [true, 3, true, 1.5, false, 0]);
   await p.keyboard.press('p'); const t0 = await get(p, 's.t'); await p.waitForTimeout(250); assert.equal(await get(p, 's.t'), t0, 'pause freezes'); await p.keyboard.press('p');
   await p.evaluate(() => window.dispatchEvent(new Event('blur'))); assert.equal(await get(p, 'o.paused'), true); await p.waitForTimeout(400); await p.evaluate(() => window.dispatchEvent(new Event('focus'))); assert.equal(await get(p, 'o.paused'), true, 'coming back waits for a click'); await p.mouse.click(640, 360); assert.equal(await get(p, 'o.paused'), false);
   await p.evaluate(() => { window.dispatchEvent(new Event('blur')); window.dispatchEvent(new Event('focus')); }); assert.equal(await get(p, 'o.paused'), false, 'a focus blink does not pause');
